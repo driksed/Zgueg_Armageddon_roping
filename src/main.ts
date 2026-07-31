@@ -1,0 +1,24 @@
+import Phaser from "phaser";
+import { GAME_HEIGHT, GAME_WIDTH } from "./config";
+import { GameScene } from "./scenes/GameScene";
+import "./style.css";
+
+const game = new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: "game",
+  width: GAME_WIDTH,
+  height: GAME_HEIGHT,
+  backgroundColor: "#0c0818",
+  pixelArt: true,
+  antialias: false,
+  roundPixels: true,
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+    width: GAME_WIDTH,
+    height: GAME_HEIGHT,
+  },
+  scene: [GameScene],
+});
+
+window.addEventListener("beforeunload", () => game.destroy(true));
