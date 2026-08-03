@@ -1,6 +1,7 @@
 import type { Vec2 } from "../core/math";
 import { length, normalize } from "../core/math";
 import type { BorderMode } from "../gameplay/GameSettings";
+import { PHYSICS } from "../config";
 
 export interface RaycastHit {
   point: Vec2;
@@ -11,7 +12,37 @@ export interface RaycastHit {
 export interface CollisionResult {
   grounded: boolean;
   collided: boolean;
+  supportNormal: Vec2 | null;
+  impactSpeed: number;
+  impactNormal: Vec2 | null;
+  contactCount: number;
 }
+
+export interface WormWalkResult {
+  moved: boolean;
+  grounded: boolean;
+}
+
+const WORM_MASK_ROWS: readonly (readonly number[])[] = [
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-4, -3, -2, -1, 0, 1, 2, 3, 4],
+  [-4, -3, -2, -1, 0, 1, 2, 3, 4],
+  [-4, -3, -2, -1, 0, 1, 2, 3, 4],
+  [-4, -3, -2, -1, 0, 1, 2, 3, 4],
+  [-4, -3, -2, -1, 0, 1, 2, 3, 4],
+  [-4, -3, -2, -1, 0, 1, 2, 3, 4],
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-2, -1, 0, 1, 2],
+  [-2, -1, 0, 1, 2],
+  [-2, -1, 0, 1, 2],
+];
+
+const WORM_MASK_TOP = -8;
 
 export class TerrainMask {
   readonly cells: Uint8Array;
@@ -47,6 +78,26 @@ export class TerrainMask {
       }
     }
 
+    return terrain;
+  }
+
+  static fromCells(
+    width: number,
+    height: number,
+    cells: Uint8Array,
+  ): TerrainMask {
+    if (cells.length !== width * height) {
+      throw new Error("Terrain cells do not match the map dimensions");
+    }
+
+    const terrain = new TerrainMask(width, height);
+    terrain.cells.set(cells);
+    return terrain;
+  }
+
+  clone(): TerrainMask {
+    const terrain = TerrainMask.fromCells(this.width, this.height, this.cells);
+    terrain.borderMode = this.borderMode;
     return terrain;
   }
 
@@ -147,8 +198,13 @@ export class TerrainMask {
   }
 
   resolveCircle(position: Vec2, velocity: Vec2, radius: number): CollisionResult {
-    let grounded = false;
     let collided = false;
+    let supportX = 0;
+    let supportY = 0;
+    let supportContacts = 0;
+    let impactSpeed = 0;
+    let impactNormal: Vec2 | null = null;
+    let contactCount = 0;
 
     for (let iteration = 0; iteration < Math.ceil(radius * 2); iteration += 1) {
       let contacts = 0;
@@ -186,6 +242,7 @@ export class TerrainMask {
       }
 
       collided = true;
+      contactCount += contacts;
       let normal = normalize({ x: normalX, y: normalY });
       if (length(normal) === 0) {
         normal = { x: 0, y: -1 };
@@ -196,23 +253,140 @@ export class TerrainMask {
 
       const inwardSpeed = velocity.x * normal.x + velocity.y * normal.y;
       if (inwardSpeed < 0) {
+        if (-inwardSpeed > impactSpeed) {
+          impactSpeed = -inwardSpeed;
+          impactNormal = { ...normal };
+        }
         velocity.x -= normal.x * inwardSpeed;
         velocity.y -= normal.y * inwardSpeed;
       }
 
-      if (normal.y < -0.48) {
-        grounded = true;
+      if (-normal.y >= PHYSICS.minimumSupportUpDot) {
+        supportX += normal.x;
+        supportY += normal.y;
+        supportContacts += 1;
       }
     }
 
-    if (
-      this.isSolid(position.x - radius * 0.45, position.y + radius + 1.5) ||
-      this.isSolid(position.x + radius * 0.45, position.y + radius + 1.5)
-    ) {
-      grounded = true;
+    for (const offset of [-radius * 0.45, radius * 0.45]) {
+      const sampleX = position.x + offset;
+      const sampleY = position.y + radius + 1.5;
+      if (!this.isSolid(sampleX, sampleY)) {
+        continue;
+      }
+      const normal = this.getSurfaceNormal(sampleX, sampleY, position);
+      if (-normal.y >= PHYSICS.minimumSupportUpDot) {
+        supportX += normal.x;
+        supportY += normal.y;
+        supportContacts += 1;
+        contactCount += 1;
+      }
     }
 
-    return { grounded, collided };
+    const supportNormal =
+      supportContacts > 0 ? normalize({ x: supportX, y: supportY }) : null;
+    return {
+      grounded: supportNormal !== null,
+      collided,
+      supportNormal,
+      impactSpeed,
+      impactNormal,
+      contactCount,
+    };
+  }
+
+  resolveWorm(position: Vec2, velocity: Vec2): CollisionResult {
+    let collided = false;
+    let impactSpeed = 0;
+    let impactNormal: Vec2 | null = null;
+    let contactCount = 0;
+
+    for (let iteration = 0; iteration < PHYSICS.wormMaskHeight; iteration += 1) {
+      const contacts = this.getWormOverlapContacts(position);
+      if (contacts.length === 0) break;
+
+      collided = true;
+      contactCount += contacts.length;
+      let normalX = 0;
+      let normalY = 0;
+      for (const contact of contacts) {
+        const normal = this.getSurfaceNormal(contact.x, contact.y, position);
+        normalX += normal.x;
+        normalY += normal.y;
+      }
+      let normal = normalize({ x: normalX, y: normalY });
+      if (length(normal) === 0) {
+        normal = normalize({ x: -velocity.x, y: -velocity.y });
+      }
+      if (length(normal) === 0) normal = { x: 0, y: -1 };
+
+      position.x += normal.x;
+      position.y += normal.y;
+      const inwardSpeed = velocity.x * normal.x + velocity.y * normal.y;
+      if (inwardSpeed < 0) {
+        if (-inwardSpeed > impactSpeed) {
+          impactSpeed = -inwardSpeed;
+          impactNormal = { ...normal };
+        }
+        velocity.x -= normal.x * inwardSpeed;
+        velocity.y -= normal.y * inwardSpeed;
+      }
+    }
+
+    const supportNormal = this.getWormSupportNormal(position);
+    if (supportNormal !== null) contactCount += 1;
+    return {
+      grounded: supportNormal !== null,
+      collided,
+      supportNormal,
+      impactSpeed,
+      impactNormal,
+      contactCount,
+    };
+  }
+
+  moveWormAlongTerrain(
+    position: Vec2,
+    deltaX: number,
+    maxClimb = PHYSICS.walkMaxPixelClimb,
+    maxDrop = PHYSICS.walkMaxPixelDrop,
+  ): WormWalkResult {
+    if (deltaX === 0) {
+      return { moved: false, grounded: this.hasWormSupport(position) };
+    }
+
+    const candidateX = position.x + deltaX;
+    const sameLevel = { x: candidateX, y: position.y };
+    if (this.isWormClear(sameLevel)) {
+      if (this.hasWormSupport(sameLevel)) {
+        position.x = candidateX;
+        return { moved: true, grounded: true };
+      }
+      for (let drop = 1; drop <= maxDrop; drop += 1) {
+        const candidate = { x: candidateX, y: position.y + drop };
+        if (!this.isWormClear(candidate)) break;
+        if (this.hasWormSupport(candidate)) {
+          position.x = candidate.x;
+          position.y = candidate.y;
+          return { moved: true, grounded: true };
+        }
+      }
+      position.x = candidateX;
+      return { moved: true, grounded: false };
+    }
+
+    for (let climb = 1; climb <= maxClimb; climb += 1) {
+      const candidate = { x: candidateX, y: position.y - climb };
+      if (
+        this.isWormClear(candidate) &&
+        this.hasWormSupport(candidate)
+      ) {
+        position.x = candidate.x;
+        position.y = candidate.y;
+        return { moved: true, grounded: true };
+      }
+    }
+    return { moved: false, grounded: true };
   }
 
   findStandablePositions(radius: number, horizontalStep = 8): Vec2[] {
@@ -259,6 +433,48 @@ export class TerrainMask {
     }
 
     return true;
+  }
+
+  private isWormClear(position: Vec2): boolean {
+    return this.getWormOverlapContacts(position).length === 0;
+  }
+
+  private getWormOverlapContacts(position: Vec2): Vec2[] {
+    const contacts: Vec2[] = [];
+    for (let row = 0; row < WORM_MASK_ROWS.length; row += 1) {
+      const y = Math.floor(position.y + WORM_MASK_TOP + row);
+      for (const offsetX of WORM_MASK_ROWS[row]!) {
+        const x = Math.floor(position.x + offsetX);
+        if (this.isSolid(x, y)) contacts.push({ x, y });
+      }
+    }
+    return contacts;
+  }
+
+  private hasWormSupport(position: Vec2): boolean {
+    return this.getWormSupportNormal(position) !== null;
+  }
+
+  private getWormSupportNormal(position: Vec2): Vec2 | null {
+    let normalX = 0;
+    let normalY = 0;
+    let contacts = 0;
+    for (let row = 0; row < WORM_MASK_ROWS.length; row += 1) {
+      const offsets = WORM_MASK_ROWS[row]!;
+      const nextOffsets = WORM_MASK_ROWS[row + 1] ?? [];
+      const y = Math.floor(position.y + WORM_MASK_TOP + row);
+      for (const offsetX of offsets) {
+        if (nextOffsets.includes(offsetX)) continue;
+        const x = Math.floor(position.x + offsetX);
+        if (!this.isSolid(x, y + 1)) continue;
+        const normal = this.getSurfaceNormal(x, y + 1, position);
+        if (-normal.y < PHYSICS.minimumSupportUpDot) continue;
+        normalX += normal.x;
+        normalY += normal.y;
+        contacts += 1;
+      }
+    }
+    return contacts > 0 ? normalize({ x: normalX, y: normalY }) : null;
   }
 
   private getSurfaceNormal(x: number, y: number, center: Vec2): Vec2 {

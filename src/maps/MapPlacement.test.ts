@@ -25,10 +25,24 @@ describe("createAutomaticLayout", () => {
     const second = createAutomaticLayout(terrain, 1234);
 
     expect(second).toEqual(first);
-    expect(distanceSquared(first.playerSpawn, first.targetPosition)).toBeGreaterThan(
+    expect(first.targetPosition).not.toBeNull();
+    expect(distanceSquared(first.playerSpawns[0]!, first.targetPosition!)).toBeGreaterThan(
       180 * 180,
     );
-    expect(first.cratePositions).toHaveLength(1);
-    expect(terrain.isSolid(first.playerSpawn.x, first.playerSpawn.y)).toBe(false);
+    expect(first.cratePositions.length).toBeGreaterThan(0);
+    expect(
+      terrain.isSolid(first.playerSpawns[0]!.x, first.playerSpawns[0]!.y),
+    ).toBe(false);
+  });
+
+  it("creates two separated spawns for a local duel", () => {
+    const terrain = createFlatMap();
+    const layout = createAutomaticLayout(terrain, 1234, terrain.height, "roper-2p");
+
+    expect(layout.mode).toBe("roper-2p");
+    expect(layout.playerSpawns).toHaveLength(2);
+    expect(distanceSquared(layout.playerSpawns[0]!, layout.playerSpawns[1]!))
+      .toBeGreaterThan(180 * 180);
+    expect(layout.targetPosition).toBeNull();
   });
 });

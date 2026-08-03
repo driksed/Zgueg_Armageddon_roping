@@ -1,6 +1,8 @@
 import Phaser from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH } from "./config";
 import { GameScene } from "./scenes/GameScene";
+import { HomeScene } from "./scenes/HomeScene";
+import { PauseScene } from "./scenes/PauseScene";
 import "./style.css";
 
 const game = new Phaser.Game({
@@ -18,7 +20,7 @@ const game = new Phaser.Game({
     width: GAME_WIDTH,
     height: GAME_HEIGHT,
   },
-  scene: [GameScene],
+  scene: [HomeScene, GameScene, PauseScene],
 });
 
 window.addEventListener("beforeunload", () => game.destroy(true));

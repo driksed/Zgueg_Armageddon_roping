@@ -18,17 +18,23 @@ et utilisent une corde ninja.
 
 ## État du projet
 
-Une première tranche verticale du prototype Roper solo est jouable dans un
+Une tranche verticale du prototype Roper solo et deux joueurs est jouable dans un
 navigateur desktop. Elle comprend :
 
 - une arène originale utilisant un masque de collision bitmap ;
 - un personnage soumis à une simulation personnalisée à pas fixe ;
-- la corde, ses pivots sur le terrain et la conservation de l'élan ;
-- une caisse, un bazooka, le vent, les explosions et une cible ;
+- la corde, ses pivots, la conservation de l'élan et le rebond sur le terrain ;
+- une caisse, un bazooka, des grenades réglables, le parachute et le vent ;
+- un entraînement à cible et un duel local alterné à élimination ;
 - un tour de 20 secondes, suivi de 5 secondes de repli ;
 - l'import local de cartes PNG Roper et Shopper de la communauté ;
 - l'eau, trois modes de cadre et un terrain destructible optionnel ;
-- une interface, un affichage de diagnostic et des sons procéduraux originaux.
+- les sauts avant, arrière et le backflip par double appui ;
+- un HUD néon à deux joueurs, un diagnostic et des sons procéduraux originaux ;
+- un zgueg procédural expressif et animé selon son état ;
+- un accueil, une pause et une bibliothèque persistante avec miniatures ;
+- un lien direct vers les cartes Roper WMDB et un mode plein écran ;
+- la version du build affichée sur l'accueil (`v0.7.0`).
 
 La physique est fonctionnelle mais doit encore être étalonnée et améliorée par
 des sessions de jeu comparatives.
@@ -50,10 +56,15 @@ npm run dev
 Vite affiche ensuite l'adresse locale à ouvrir dans le navigateur, généralement
 `http://localhost:5173`.
 
+Sous Windows, `LANCER_SERVEUR.bat` démarre directement Vite sur
+`http://127.0.0.1:4173/` et ouvre le navigateur. Si ce port est déjà servi, le
+lanceur ouvre simplement la partie existante.
+
 ### Vérifications
 
 ```bash
 npm test
+npm run test:browser
 npm run typecheck
 npm run build
 ```
@@ -61,12 +72,15 @@ npm run build
 Le build de production est généré dans `dist/`. Il peut être testé localement
 avec `npm run preview`.
 
+Les scénarios Playwright utilisent Chrome installé localement et vérifient aussi
+le duel, le compte à rebours, les outils, le HUD et la galerie graphique.
+
 ## Importer une carte WMDB
 
 1. Télécharger le PNG d'une carte Roper ou Shopper depuis
-   [Worms Map Database](https://www.wmdb.org/maps).
-2. Cliquer sur `IMPORTER PNG` dans le jeu ou déposer le fichier directement sur
-   le canvas.
+   [Worms Map Database, filtre Roper](https://www.wmdb.org/maps/?map[type]=roper).
+2. Depuis l'accueil, cliquer sur `IMPORTER PNG` ou déposer un ou plusieurs
+   fichiers directement sur le canvas.
 3. Attendre la création du masque de collision et le placement automatique du
    zgueg, de la caisse et de la cible.
 
@@ -80,16 +94,27 @@ RopeRace géantes nécessiteront plus tard un rendu découpé en tuiles. Le char
 direct par URL WMDB est également différé : le site ne permet pas la lecture des
 pixels depuis un autre domaine, et cette fonction demandera un proxy contrôlé.
 
+Les cartes importées sont conservées dans IndexedDB. L'accueil permet de les
+sélectionner, les renommer et les supprimer. Les données restent propres à
+l'origine du site : changer de port, utiliser la navigation privée ou effacer les
+données du navigateur peut présenter une bibliothèque vide.
+
+Une miniature WebP ou PNG est stockée avec chaque carte. Seules les miniatures de
+la page visible sont décodées, et leurs URLs temporaires sont révoquées dès que
+Phaser a créé les textures.
+
 ## Options de partie
 
-Le bouton `OPTIONS` ou la touche `O` ouvre un panneau qui met le jeu en pause.
-L'application des réglages recommence le tour sur la carte courante.
+Le bouton `OPTIONS` de l'accueil configure les prochaines parties. En jeu,
+`Échap`, `P` ou `O` ouvre la pause. Les options de pause s'appliquent directement
+à la manche sans effacer les positions ou les cratères.
 
 - Cadre complet, aucun cadre, ou cadre uniquement en haut et sur les côtés.
 - Temps du tour réglable de 5 à 120 secondes.
 - Temps de repli réglable de 0 à 30 secondes.
 - Niveau d'eau réglable de 0 à 200 pixels depuis le bas du PNG.
 - Terrain destructible activable ou désactivable.
+- Vitesse globale de la physique réglable de 60 à 110 %, à 100 % par défaut.
 
 Les réglages sont conservés dans le stockage local du navigateur. L'eau détruit
 le zgueg au contact et absorbe les projectiles sans explosion. En mode
@@ -109,6 +134,17 @@ La fidélité physique sera évaluée à partir de captures et de vidéos de ré
 Les mesures porteront notamment sur l'accélération, la vitesse maximale, la
 longueur de corde, le balancement, l'enroulement, le déroulement et la
 conservation de l'élan au décrochage.
+
+Les valeurs W:A documentées sont centralisées dans `src/physics/WaReference.ts`.
+Le rebond sous corde inverse la vitesse complète avant impact avec une restitution
+de `1.25`, puis la reprojette sur l'arc tendu de la corde. Cette calibration est
+séparée de l'option globale RubberWorm `WormBounce` et s'appuie sur deux références
+vidéo publiques : le tutoriel de Mablak et un tour Roper de TdCxSenator.
+
+Le bazooka utilise une charge progressive de `60` à `720 px/s` : un appui bref
+tombe près du zgueg sans réduire la portée maximale. Bazooka et grenade partagent
+une résolution exacte de la limite basse : explosion sur cadre fermé, splash sur
+eau ou sortie ouverte.
 
 ## Premier prototype
 
@@ -147,26 +183,49 @@ de la règle AFR et ne pourra pas valider le tour.
 | --- | --- |
 | Se déplacer, viser ou se balancer | Flèches directionnelles |
 | Raccourcir ou allonger la corde | Haut / Bas |
-| Sélectionner la corde | `F8` ou `1` |
-| Sélectionner le bazooka | `F1` ou `2` |
+| Sélectionner la corde | `F8` ou clic HUD |
+| Sélectionner le bazooka | `F1` ou clic HUD |
+| Sélectionner la grenade | `F2` ou clic HUD |
+| Sélectionner le parachute | `F7` ou clic HUD |
+| Régler la mèche de grenade | `1` à `5` |
 | Utiliser l'outil sélectionné | Espace |
 | Lâcher la corde | Espace lorsque la corde est active |
-| Lâcher l'obus depuis la corde | Entrée |
-| Ouvrir ou fermer les options | `O` |
-| Recommencer le tour | `R` |
+| Rerope dans le sens du déplacement | Espace en l'air après un décrochage |
+| Rerope vers le précédent ancrage | Entrée en l'air après un décrochage |
+| Sauter vers l'avant | Entrée au sol |
+| Lâcher l'obus depuis la corde | Entrée sur corde avec le bazooka |
+| Lâcher une arme depuis le parachute | Entrée avec bazooka ou grenade |
+| Fermer le parachute | Espace |
+| Sauter vers l'arrière | Retour arrière |
+| Déclencher un backflip | Deux fois Retour arrière en moins de 300 ms |
+| Ouvrir la pause | `Échap` ou `P` |
+| Ouvrir directement les options de pause | `O` |
+| Recommencer la manche depuis la carte originale | `R` |
 
 Les entrées du jeu seront exprimées sous forme d'actions indépendantes des
 touches. Cette couche permettra d'ajouter plus tard des commandes
 personnalisables sans modifier la simulation.
 
+L'angle du premier accrochage réussi est conservé pendant tous les reropes d'un
+même vol. Il est libéré au prochain contact au sol.
+
 ### Présentation
 
+Quatre propositions pixel-art sont disponibles dans
+[`docs/ZGUEG_CONCEPTS.md`](docs/ZGUEG_CONCEPTS.md). Le concept D a été retenu :
+gland large, hampe courte et étroite, volumes testiculaires utilisés comme pieds
+et absence de mains.
+
 - Suivi doux du zgueg sur les cartes plus grandes que l'écran.
-- Pixel art 2D cartoon créé spécifiquement pour le projet.
-- Premiers sprites intégrés tôt afin de définir l'identité visuelle.
+- Nom et barre de vie au-dessus de chaque zgueg visible, adaptés au parachute.
+- Personnage cartoon original dessiné procéduralement avec contours marqués,
+  grands yeux, expressions et squash/stretch.
+- Animations de repos, marche, corde, rebond, saut, backflip, glissade, victoire
+  et défaite pilotées par l'état de simulation.
 - Effets sonores originaux pour la corde, la caisse, le tir, l'impact,
   l'explosion et la validation du tour.
 - Interface adaptée aux différentes tailles de fenêtre sur navigateur desktop.
+- Mèche choisie dans le slot grenade et temps restant au-dessus du projectile.
 
 Le tactile et les commandes mobiles ne font pas partie du premier prototype.
 
@@ -179,6 +238,8 @@ Le tactile et les commandes mobiles ne font pas partie du premier prototype.
 - **Simulation à pas fixe** pour obtenir un comportement stable et mesurable.
 - **Graine aléatoire contrôlée** pour reproduire le vent, les caisses et les
   scénarios de test.
+- **Échelle de mouvement** qui ralentit les vitesses et impulsions linéairement,
+  et les accélérations au carré, sans modifier les chronos.
 
 La corde ne reposera pas directement sur une chaîne de contraintes Matter.js.
 Ses paramètres doivent rester explicites, mesurables et rapidement ajustables.
@@ -188,6 +249,10 @@ Ses paramètres doivent rester explicites, mesurables et rapidement ajustables.
 L'architecture séparera les capacités du moteur des règles propres à chaque
 mode. Elle restera volontairement simple : il ne s'agit pas de construire un
 système de plugins avant d'en avoir besoin.
+
+L'architecture courante et l'état précis de l'implémentation sont documentés
+dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) et
+[`docs/IMPLEMENTATION_STATE.md`](docs/IMPLEMENTATION_STATE.md).
 
 ### Simulation commune
 
@@ -247,7 +312,9 @@ corde et survivre dans le temps imparti.
 ### Roper
 
 Match local alterné utilisant la corde, les caisses et les règles CBA et AFR.
-Ce mode sera construit après le moteur de matchs et d'équipes.
+Chaque joueur conserve ses PV et sa position ; terrain et cratères sont partagés.
+Une attaque ou un timeout passe la main après un compte à rebours de trois
+secondes. Le dernier zgueg vivant gagne.
 
 ### Shopper classique
 
@@ -313,8 +380,8 @@ complexe.
 
 ### 7. Évolutions après le MVP
 
-- Construire les équipes, inventaires et matchs locaux alternés.
-- Développer le Roper complet.
+- Étendre les équipes et ajouter les inventaires.
+- Calibrer le Roper local complet sur plusieurs cartes.
 - Ajouter les armes et le Shopper classique.
 - Ajouter les cartes longues, checkpoints et parties RopeRace.
 - Étudier ensuite le multijoueur en ligne.
@@ -336,8 +403,8 @@ complexe.
 ## Hors périmètre du MVP
 
 - Adversaire contrôlé par l'ordinateur.
-- Matchs locaux complets.
-- Autres armes que le bazooka.
+- Équipes de plusieurs zguegs et inventaires limités.
+- Armes supplémentaires au-delà du bazooka et de la grenade.
 - Shopper et RopeRace jouables.
 - Génération procédurale de cartes.
 - Contrôles tactiles.

@@ -21,7 +21,21 @@ export class LocalFileMapSource implements MapBinarySource {
   }
 }
 
-export const loadGameMap = async (source: MapBinarySource): Promise<GameMap> => {
+export class BlobMapSource implements MapBinarySource {
+  constructor(
+    private readonly name: string,
+    private readonly blob: Blob,
+  ) {}
+
+  async read(): Promise<{ name: string; blob: Blob }> {
+    return { name: this.name, blob: this.blob };
+  }
+}
+
+export const loadGameMap = async (
+  source: MapBinarySource,
+  requestedSeed?: number,
+): Promise<GameMap> => {
   const { name, blob } = await source.read();
   if (blob.size > MAX_FILE_SIZE) {
     throw new Error("Le PNG dépasse la limite de 16 Mo.");
@@ -55,7 +69,7 @@ export const loadGameMap = async (source: MapBinarySource): Promise<GameMap> => 
       throw new Error("La carte ne contient pas assez de terrain solide.");
     }
 
-    const seed = createSessionSeed();
+    const seed = normalizeSeed(requestedSeed);
     return {
       name,
       source: "local",
@@ -90,4 +104,14 @@ const createSessionSeed = (): number => {
   const values = new Uint32Array(1);
   crypto.getRandomValues(values);
   return values[0] || 1;
+};
+
+const normalizeSeed = (seed: number | undefined): number => {
+  if (seed === undefined) {
+    return createSessionSeed();
+  }
+  if (!Number.isInteger(seed) || seed < 1 || seed > 0xffff_ffff) {
+    throw new Error("Le seed de la carte est invalide.");
+  }
+  return seed;
 };

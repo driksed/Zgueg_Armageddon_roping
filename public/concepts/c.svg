@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0c0818"/>
+  <rect x="16" y="16" width="480" height="480" fill="#17102b" stroke="#ff9caf" stroke-width="4"/>
+  <text x="32" y="54" fill="#ff9caf" font-family="monospace" font-size="24" font-weight="bold">C. ZGUEG EN S</text>
+  <text x="32" y="82" fill="#d8b7e8" font-family="monospace" font-size="14">worm lateral, anatomie integree</text>
+  <g shape-rendering="crispEdges">
+    <path d="M72 320h16v-40h24v-24h48v16h32v32h48v-16h24v-32h24v-40h32v-24h72v16h24v72h-24v16h-72v-16h-24v32h-24v32h-32v24h-64v-16h-32v-24h-40v40H72z" fill="#35152e"/>
+    <path d="M88 320h16v-32h16v-16h32v16h24v32h64v-16h24v-32h24v-40h32v-24h56v16h16v48h-16v8h-56v-16h-16v32h-24v32h-32v24h-48v-16h-32v-24h-56v40H88z" fill="#f08ca9"/>
+    <path d="M320 208h56v16h16v48h-16v8h-56l-16-16v-32z" fill="#d7658b"/>
+    <rect x="320" y="272" width="56" height="8" fill="#8f405e"/>
+    <rect x="332" y="228" width="16" height="24" fill="#35152e"/>
+    <rect x="360" y="228" width="16" height="24" fill="#35152e"/>
+    <rect x="336" y="228" width="8" height="16" fill="#fff7ee"/>
+    <rect x="364" y="228" width="8" height="16" fill="#fff7ee"/>
+    <rect x="340" y="236" width="4" height="8" fill="#170c18"/>
+    <rect x="368" y="236" width="4" height="8" fill="#170c18"/>
+    <rect x="344" y="260" width="24" height="8" fill="#5b1938"/>
+    <rect x="272" y="264" width="8" height="48" fill="#ffb9c7" opacity=".65"/>
+    <path d="M104 328h16v-16h40v16h16v48h-16v16h-40v-8h-16z" fill="#d97898"/>
+    <path d="M168 336h16v-16h40v16h16v40h-16v16h-40v-8h-16z" fill="#d97898"/>
+    <rect x="104" y="384" width="72" height="12" fill="#75e4ff"/>
+    <rect x="168" y="384" width="72" height="12" fill="#75e4ff"/>
+  </g>
+  <text x="32" y="462" fill="#fff2ff" font-family="monospace" font-size="15">Le plus proche d'un worm en mouvement</text>
+</svg>

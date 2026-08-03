@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0c0818"/>
+  <rect x="16" y="16" width="480" height="480" fill="#17102b" stroke="#75e4ff" stroke-width="4"/>
+  <text x="32" y="54" fill="#75e4ff" font-family="monospace" font-size="24" font-weight="bold">A. VER COURBE</text>
+  <text x="32" y="82" fill="#d8b7e8" font-family="monospace" font-size="14">silhouette worm, gland-tete</text>
+  <g shape-rendering="crispEdges">
+    <path d="M112 376h-16v-48h16v-24h32v16h24v-48h16v-40h24v-32h32v-24h40v-32h24v-16h72v16h24v64h-24v16h-64v16h-32v24h-24v24h-16v32h-16v48h-24v24h-32v16h-56z" fill="#35152e"/>
+    <path d="M120 368h-8v-32h16v-16h24v40h24v-72h16v-40h24v-32h32v-24h40v-32h24v-16h56v16h16v48h-16v8h-56v16h-32v24h-24v24h-16v32h-16v48h-24v24h-24v8h-48z" fill="#f08ca9"/>
+    <path d="M304 144h64v16h16v48h-16v8h-64l-16-16v-40z" fill="#d7658b"/>
+    <rect x="304" y="208" width="64" height="8" fill="#8f405e"/>
+    <rect x="320" y="164" width="16" height="24" fill="#35152e"/>
+    <rect x="352" y="164" width="16" height="24" fill="#35152e"/>
+    <rect x="324" y="164" width="8" height="16" fill="#fff7ee"/>
+    <rect x="356" y="164" width="8" height="16" fill="#fff7ee"/>
+    <rect x="328" y="168" width="4" height="8" fill="#170c18"/>
+    <rect x="360" y="168" width="4" height="8" fill="#170c18"/>
+    <rect x="336" y="196" width="24" height="8" fill="#5b1938"/>
+    <rect x="208" y="232" width="8" height="72" fill="#ffb9c7" opacity=".65"/>
+    <path d="M104 352h16v-16h32v16h16v40h-16v16h-32v-8h-16z" fill="#35152e"/>
+    <path d="M120 352h32v40h-32z" fill="#d97898"/>
+    <path d="M160 352h16v-16h32v16h16v40h-16v16h-32v-8h-16z" fill="#35152e"/>
+    <path d="M176 352h32v40h-32z" fill="#d97898"/>
+    <rect x="104" y="400" width="56" height="12" fill="#75e4ff"/>
+    <rect x="168" y="400" width="56" height="12" fill="#75e4ff"/>
+  </g>
+  <text x="32" y="462" fill="#fff2ff" font-family="monospace" font-size="15">Courbe lisible en plein swing</text>
+</svg>

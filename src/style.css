@@ -36,6 +36,16 @@ canvas {
   box-shadow: 0 0 0 2px #573b78, 0 24px 80px #000a;
 }
 
+html:fullscreen,
+html:fullscreen body,
+html:fullscreen #game {
+  background: #090612;
+}
+
+html:fullscreen canvas {
+  box-shadow: none;
+}
+
 .options-overlay {
   position: fixed;
   inset: 0;

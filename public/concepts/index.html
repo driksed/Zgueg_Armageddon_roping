@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Quatre concepts pixel-art pour le zgueg" />
+    <title>Concepts Zgueg</title>
+    <style>
+      :root {
+        color: #fff2ff;
+        background: #090612;
+        font-family: "Courier New", Courier, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(circle at 50% 0%, #352052 0, #090612 52%),
+          #090612;
+      }
+
+      main {
+        width: min(1180px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 40px 0 64px;
+      }
+
+      header {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 30px;
+        border-bottom: 2px solid #573b78;
+        padding-bottom: 22px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        color: #75e4ff;
+        font-size: clamp(28px, 5vw, 54px);
+        line-height: 0.95;
+        text-transform: uppercase;
+      }
+
+      p {
+        margin: 0;
+        color: #d8b7e8;
+        line-height: 1.5;
+      }
+
+      a {
+        flex: 0 0 auto;
+        border: 1px solid #75e4ff;
+        padding: 12px 16px;
+        color: #75e4ff;
+        text-decoration: none;
+        text-transform: uppercase;
+      }
+
+      a:hover,
+      a:focus-visible {
+        color: #10091d;
+        background: #75e4ff;
+      }
+
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 22px;
+      }
+
+      figure {
+        margin: 0;
+        border: 1px solid #573b78;
+        padding: 10px;
+        background: #130b20;
+        box-shadow: 8px 8px 0 #050208;
+      }
+
+      figure.selected {
+        position: relative;
+        border-color: #ffd166;
+        box-shadow: 8px 8px 0 #050208, 0 0 34px #ffd16633;
+      }
+
+      .badge {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        border: 2px solid #10091d;
+        padding: 8px 10px;
+        color: #10091d;
+        background: #ffd166;
+        font-size: 13px;
+        font-weight: bold;
+      }
+
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+      }
+
+      figcaption {
+        padding: 12px 8px 6px;
+        color: #fff2ff;
+        font-weight: bold;
+        text-transform: uppercase;
+      }
+
+      @media (max-width: 700px) {
+        header {
+          align-items: start;
+          flex-direction: column;
+        }
+
+        .gallery {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main data-concept-gallery="true">
+      <header>
+        <div>
+          <h1>Choisis ton zgueg</h1>
+          <p>Le concept D est maintenant utilisé par le renderer du jeu.</p>
+        </div>
+        <a href="/">Retour au jeu</a>
+      </header>
+      <section class="gallery" aria-label="Concepts pixel-art">
+        <figure><img src="./a.svg" alt="Concept A, ver courbé" /><figcaption>A. Ver courbé</figcaption></figure>
+        <figure><img src="./b.svg" alt="Concept B, hampe verticale" /><figcaption>B. Hampe verticale</figcaption></figure>
+        <figure><img src="./c.svg" alt="Concept C, zgueg en S" /><figcaption>C. Zgueg en S</figcaption></figure>
+        <figure class="selected"><span class="badge">SÉLECTIONNÉ</span><img src="./d.svg" alt="Concept D, gland trapu" /><figcaption>D. Gland trapu</figcaption></figure>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0c0818"/>
+  <rect x="16" y="16" width="480" height="480" fill="#17102b" stroke="#ffd166" stroke-width="4"/>
+  <text x="32" y="54" fill="#ffd166" font-family="monospace" font-size="24" font-weight="bold">B. HAMPE VERTICALE</text>
+  <text x="32" y="82" fill="#d8b7e8" font-family="monospace" font-size="14">penis clair, pieds testicules</text>
+  <g shape-rendering="crispEdges">
+    <path d="M192 376h-24v-48h16v-24h32V192h-16v-64h16v-24h24V88h56v16h24v24h16v64h-16v24h-24v112h32v24h16v48h-24v24h-56v-24h-16v24h-56z" fill="#35152e"/>
+    <path d="M208 368h-24v-32h16v-16h32V192h-16v-56h16v-16h24v-16h24v16h24v16h16v56h-16v16h-24v128h32v16h16v32h-16v16h-40v-16h-32v16h-40v-16h-16v-16z" fill="#f08ca9"/>
+    <path d="M216 136h16v-16h24v-16h24v16h24v16h16v56h-16v16h-72l-16-16z" fill="#d7658b"/>
+    <rect x="232" y="200" width="72" height="8" fill="#8f405e"/>
+    <rect x="236" y="144" width="16" height="28" fill="#35152e"/>
+    <rect x="276" y="144" width="16" height="28" fill="#35152e"/>
+    <rect x="240" y="144" width="8" height="20" fill="#fff7ee"/>
+    <rect x="280" y="144" width="8" height="20" fill="#fff7ee"/>
+    <rect x="244" y="152" width="4" height="8" fill="#170c18"/>
+    <rect x="284" y="152" width="4" height="8" fill="#170c18"/>
+    <rect x="252" y="180" width="24" height="8" fill="#5b1938"/>
+    <rect x="240" y="232" width="8" height="80" fill="#ffb9c7" opacity=".7"/>
+    <path d="M184 344h16v-16h40v16h16v56h-16v16h-40v-16h-16z" fill="#d97898"/>
+    <path d="M272 344h16v-16h40v16h16v56h-16v16h-40v-16h-16z" fill="#d97898"/>
+    <rect x="184" y="400" width="72" height="12" fill="#75e4ff"/>
+    <rect x="272" y="400" width="72" height="12" fill="#75e4ff"/>
+  </g>
+  <text x="32" y="462" fill="#fff2ff" font-family="monospace" font-size="15">La lecture phallique la plus directe</text>
+</svg>

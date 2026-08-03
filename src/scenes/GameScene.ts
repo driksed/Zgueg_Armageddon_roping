@@ -5,24 +5,29 @@ import {
   GAME_WIDTH,
   MAX_FRAME_TIME,
   PHYSICS,
+  SIMULATION_HZ,
   WATER_DEPTH,
 } from "../config";
-import { clamp } from "../core/math";
+import { clamp, type Vec2 } from "../core/math";
 import {
-  DEFAULT_GAME_SETTINGS,
-  normalizeGameSettings,
   type GameSettings,
 } from "../gameplay/GameSettings";
 import {
-  createPrototypeGameMap,
+  instantiateRound,
   type GameMap,
+  type RoundBlueprint,
 } from "../maps/GameMap";
-import { loadGameMap, LocalFileMapSource } from "../maps/MapLoader";
-import { createAutomaticLayout } from "../maps/MapPlacement";
 import { Sfx } from "../presentation/Sfx";
+import { drawZgueg } from "../presentation/ZguegRenderer";
+import { resolveZguegIndicatorLayout } from "../presentation/ZguegIndicator";
+import { gameSession } from "../session/GameSession";
 import { GameSimulation } from "../simulation/GameSimulation";
 import { TerrainMask } from "../simulation/TerrainMask";
-import type { InputFrame } from "../simulation/types";
+import type {
+  GrenadeFuse,
+  InputFrame,
+  Tool,
+} from "../simulation/types";
 
 interface GameKeys {
   left: Phaser.Input.Keyboard.Key;
@@ -33,11 +38,19 @@ interface GameKeys {
   enter: Phaser.Input.Keyboard.Key;
   rope: Phaser.Input.Keyboard.Key;
   bazooka: Phaser.Input.Keyboard.Key;
-  ropeFallback: Phaser.Input.Keyboard.Key;
-  bazookaFallback: Phaser.Input.Keyboard.Key;
+  grenade: Phaser.Input.Keyboard.Key;
+  parachute: Phaser.Input.Keyboard.Key;
+  fuseOne: Phaser.Input.Keyboard.Key;
+  fuseTwo: Phaser.Input.Keyboard.Key;
+  fuseThree: Phaser.Input.Keyboard.Key;
+  fuseFour: Phaser.Input.Keyboard.Key;
+  fuseFive: Phaser.Input.Keyboard.Key;
   restart: Phaser.Input.Keyboard.Key;
   debug: Phaser.Input.Keyboard.Key;
   options: Phaser.Input.Keyboard.Key;
+  pause: Phaser.Input.Keyboard.Key;
+  pauseFallback: Phaser.Input.Keyboard.Key;
+  backspace: Phaser.Input.Keyboard.Key;
 }
 
 interface PendingEdges {
@@ -45,9 +58,15 @@ interface PendingEdges {
   useReleased: boolean;
   alternatePressed: boolean;
   alternateReleased: boolean;
-  selectRopePressed: boolean;
-  selectBazookaPressed: boolean;
+  selectToolPressed: Tool | null;
+  grenadeFusePressed: GrenadeFuse | null;
   restartPressed: boolean;
+  backJumpPressed: boolean;
+}
+
+interface PlayerIndicator {
+  container: Phaser.GameObjects.Container;
+  label: Phaser.GameObjects.Text;
 }
 
 const EMPTY_EDGES = (): PendingEdges => ({
@@ -55,12 +74,14 @@ const EMPTY_EDGES = (): PendingEdges => ({
   useReleased: false,
   alternatePressed: false,
   alternateReleased: false,
-  selectRopePressed: false,
-  selectBazookaPressed: false,
+  selectToolPressed: null,
+  grenadeFusePressed: null,
   restartPressed: false,
+  backJumpPressed: false,
 });
 
 export class GameScene extends Phaser.Scene {
+  private blueprint!: RoundBlueprint;
   private activeMap!: GameMap;
   private terrain!: TerrainMask;
   private simulation!: GameSimulation;
@@ -72,36 +93,57 @@ export class GameScene extends Phaser.Scene {
   private terrainImage: Phaser.GameObjects.Image | null = null;
   private terrainTexture: Phaser.Textures.CanvasTexture | null = null;
   private timerText!: Phaser.GameObjects.Text;
+  private playerOneText!: Phaser.GameObjects.Text;
   private statusText!: Phaser.GameObjects.Text;
   private messageText!: Phaser.GameObjects.Text;
   private helpText!: Phaser.GameObjects.Text;
   private debugText!: Phaser.GameObjects.Text;
   private resultText!: Phaser.GameObjects.Text;
-  private importText!: Phaser.GameObjects.Text;
-  private optionsText!: Phaser.GameObjects.Text;
-  private optionsPanel: HTMLDivElement | null = null;
-  private settings: GameSettings = DEFAULT_GAME_SETTINGS;
+  private grenadeFuseText!: Phaser.GameObjects.Text;
+  private readonly toolButtons = new Map<Tool, Phaser.GameObjects.Text>();
+  private readonly playerIndicators = new Map<0 | 1, PlayerIndicator>();
+  private settings: GameSettings = gameSession.settings;
   private accumulator = 0;
+  private previousPlayerPositions: Vec2[] = [];
+  private previousProjectilePositions: Vec2[] = [];
   private pendingEdges = EMPTY_EDGES();
   private debugVisible = false;
-  private loadingMap = false;
-  private optionsOpen = false;
+  private ropeBounceVisual: {
+    startedAt: number;
+    normal: Vec2;
+    speed: number;
+  } | null = null;
   private readonly sfx = new Sfx();
+  private readonly pauseHandler = (): void => {
+    if (this.scene.isActive()) this.openPause(false);
+  };
+  private readonly optionsHandler = (): void => {
+    if (this.scene.isActive()) this.openPause(true);
+  };
+  private readonly restartHandler = (): void => {
+    if (this.scene.isActive()) this.restartRound();
+  };
+  private readonly unlockSfxHandler = (): void => this.sfx.unlock();
 
   constructor() {
     super("game");
   }
 
+  init(data: { blueprint?: RoundBlueprint }): void {
+    this.settings = gameSession.settings;
+    this.blueprint = data.blueprint ?? gameSession.createRoundBlueprint();
+    this.accumulator = 0;
+    this.pendingEdges = EMPTY_EDGES();
+    this.debugVisible = false;
+    this.ropeBounceVisual = null;
+    this.previousPlayerPositions = [];
+    this.previousProjectilePositions = [];
+  }
+
   create(): void {
-    this.settings = this.loadSettings();
-    this.activeMap = createPrototypeGameMap();
+    this.game.canvas.dataset.scene = "game";
+    this.activeMap = instantiateRound(this.blueprint, this.settings);
     this.terrain = this.activeMap.terrain;
-    this.terrain.setBorderMode(this.settings.borderMode);
-    this.activeMap.layout = createAutomaticLayout(
-      this.terrain,
-      this.activeMap.seed,
-      this.terrain.height - this.settings.waterRise,
-    );
     this.simulation = new GameSimulation(
       this.terrain,
       this.activeMap.seed,
@@ -120,17 +162,19 @@ export class GameScene extends Phaser.Scene {
     this.uiGraphics = this.add.graphics().setDepth(20).setScrollFactor(0);
     this.createInterface();
     this.createKeyboard();
-    this.createMapImport();
-    this.createOptionsPanel();
     this.configureCamera(true);
     this.renderFrame();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (this.textures.exists("active-terrain")) {
+        this.textures.remove("active-terrain");
+      }
+      this.terrainTexture = null;
+      this.terrainImage = null;
+    });
   }
 
   update(_time: number, deltaMilliseconds: number): void {
-    this.captureInputEdges();
-
-    if (this.loadingMap || this.optionsOpen) {
-      this.renderFrame();
+    if (this.captureInputEdges()) {
       return;
     }
 
@@ -141,6 +185,7 @@ export class GameScene extends Phaser.Scene {
 
     let simulationSteps = 0;
     while (this.accumulator >= FIXED_STEP && simulationSteps < 16) {
+      this.captureInterpolationState();
       this.simulation.step(FIXED_STEP, this.createInputFrame());
       this.pendingEdges = EMPTY_EDGES();
       this.accumulator -= FIXED_STEP;
@@ -150,11 +195,77 @@ export class GameScene extends Phaser.Scene {
     for (const event of this.simulation.drainEvents()) {
       this.sfx.play(event);
       if (event.type === "explosion" && event.destructive) {
-        this.carveTerrainTexture(event.position.x, event.position.y, event.radius);
+        this.carveTerrainTexture(
+          event.position.x,
+          event.position.y,
+          event.craterRadius,
+        );
+      }
+      if (event.type === "rope-bounced") {
+        this.ropeBounceVisual = {
+          startedAt: this.time.now,
+          normal: { ...event.normal },
+          speed: event.speed,
+        };
+      }
+      if (event.type === "health-damaged") {
+        this.showDamageFeedback(event.player, event.damage);
       }
     }
 
     this.updateCamera(deltaMilliseconds / 1000);
+    this.renderFrame();
+  }
+
+  getSettings(): GameSettings {
+    return this.settings;
+  }
+
+  restartRound(): void {
+    this.activeMap = instantiateRound(this.blueprint, this.settings);
+    this.terrain = this.activeMap.terrain;
+    this.simulation = new GameSimulation(
+      this.terrain,
+      this.activeMap.seed,
+      this.activeMap.layout,
+      this.settings,
+    );
+    this.mapBackground
+      .setSize(this.terrain.width, this.terrain.height)
+      .setDisplaySize(this.terrain.width, this.terrain.height)
+      .setFillStyle(0x050508, this.activeMap.source === "local" ? 1 : 0);
+    this.createTerrainTexture(this.activeMap);
+    this.accumulator = 0;
+    this.pendingEdges = EMPTY_EDGES();
+    this.ropeBounceVisual = null;
+    this.previousPlayerPositions = [];
+    this.previousProjectilePositions = [];
+    this.configureCamera(true);
+    this.sfx.play({ type: "restart" });
+    this.renderFrame();
+  }
+
+  applySettings(settings: GameSettings): void {
+    const closesSides = settings.borderMode !== "none";
+    const closesBottom = settings.borderMode === "full";
+    const outsideClosedBorder = this.simulation.players.some((player) =>
+      (closesSides &&
+        (player.position.x < player.radius ||
+          player.position.x > this.terrain.width - player.radius ||
+          player.position.y < player.radius)) ||
+      (closesBottom &&
+        player.position.y > this.terrain.height - player.radius),
+    );
+    if (outsideClosedBorder) {
+      throw new Error(
+        "Le cadre ne peut pas être fermé pendant que le zgueg est hors de l'arène.",
+      );
+    }
+
+    gameSession.saveSettings(settings);
+    this.settings = gameSession.settings;
+    this.simulation.applySettings(this.settings);
+    this.pendingEdges = EMPTY_EDGES();
     this.renderFrame();
   }
 
@@ -173,11 +284,19 @@ export class GameScene extends Phaser.Scene {
       enter: Phaser.Input.Keyboard.KeyCodes.ENTER,
       rope: Phaser.Input.Keyboard.KeyCodes.F8,
       bazooka: Phaser.Input.Keyboard.KeyCodes.F1,
-      ropeFallback: Phaser.Input.Keyboard.KeyCodes.ONE,
-      bazookaFallback: Phaser.Input.Keyboard.KeyCodes.TWO,
+      grenade: Phaser.Input.Keyboard.KeyCodes.F2,
+      parachute: Phaser.Input.Keyboard.KeyCodes.F7,
+      fuseOne: Phaser.Input.Keyboard.KeyCodes.ONE,
+      fuseTwo: Phaser.Input.Keyboard.KeyCodes.TWO,
+      fuseThree: Phaser.Input.Keyboard.KeyCodes.THREE,
+      fuseFour: Phaser.Input.Keyboard.KeyCodes.FOUR,
+      fuseFive: Phaser.Input.Keyboard.KeyCodes.FIVE,
       restart: Phaser.Input.Keyboard.KeyCodes.R,
       debug: Phaser.Input.Keyboard.KeyCodes.D,
       options: Phaser.Input.Keyboard.KeyCodes.O,
+      pause: Phaser.Input.Keyboard.KeyCodes.ESC,
+      pauseFallback: Phaser.Input.Keyboard.KeyCodes.P,
+      backspace: Phaser.Input.Keyboard.KeyCodes.BACKSPACE,
     }) as unknown as GameKeys;
 
     keyboard.addCapture([
@@ -188,319 +307,31 @@ export class GameScene extends Phaser.Scene {
       Phaser.Input.Keyboard.KeyCodes.SPACE,
       Phaser.Input.Keyboard.KeyCodes.ENTER,
       Phaser.Input.Keyboard.KeyCodes.F1,
+      Phaser.Input.Keyboard.KeyCodes.F2,
+      Phaser.Input.Keyboard.KeyCodes.F7,
       Phaser.Input.Keyboard.KeyCodes.F8,
+      Phaser.Input.Keyboard.KeyCodes.ONE,
+      Phaser.Input.Keyboard.KeyCodes.TWO,
+      Phaser.Input.Keyboard.KeyCodes.THREE,
+      Phaser.Input.Keyboard.KeyCodes.FOUR,
+      Phaser.Input.Keyboard.KeyCodes.FIVE,
+      Phaser.Input.Keyboard.KeyCodes.BACKSPACE,
+      Phaser.Input.Keyboard.KeyCodes.ESC,
     ]);
-    keyboard.on("keydown", () => this.sfx.unlock());
-    this.input.on("pointerdown", () => this.sfx.unlock());
-  }
-
-  private createMapImport(): void {
-    const fileInput = document.createElement("input");
-    fileInput.type = "file";
-    fileInput.accept = "image/png,.png";
-    fileInput.hidden = true;
-    document.body.append(fileInput);
-
-    this.importText = this.add
-      .text(18, 43, "IMPORTER PNG", {
-        fontFamily: '"Courier New", monospace',
-        fontSize: "12px",
-        color: "#75e4ff",
-        backgroundColor: "#10091dcc",
-        padding: { x: 7, y: 4 },
-      })
-      .setDepth(35)
-      .setScrollFactor(0)
-      .setInteractive({ useHandCursor: true });
-
-    this.importText.on("pointerdown", () => fileInput.click());
-    fileInput.addEventListener("change", () => {
-      const file = fileInput.files?.[0];
-      if (file !== undefined) {
-        void this.importMap(file);
-      }
-      fileInput.value = "";
-    });
-
-    const preventDropNavigation = (event: DragEvent): void => {
-      event.preventDefault();
-      if (event.dataTransfer !== null) {
-        event.dataTransfer.dropEffect = "copy";
-      }
-    };
-    const importDroppedMap = (event: DragEvent): void => {
-      event.preventDefault();
-      const file = event.dataTransfer?.files[0];
-      if (file !== undefined) {
-        void this.importMap(file);
-      }
-    };
-
-    this.game.canvas.addEventListener("dragover", preventDropNavigation);
-    this.game.canvas.addEventListener("drop", importDroppedMap);
+    keyboard.on("keydown", this.unlockSfxHandler);
+    this.input.on("pointerdown", this.unlockSfxHandler);
+    this.keys.pause.on("down", this.pauseHandler);
+    this.keys.pauseFallback.on("down", this.pauseHandler);
+    this.keys.options.on("down", this.optionsHandler);
+    this.keys.restart.on("down", this.restartHandler);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.game.canvas.removeEventListener("dragover", preventDropNavigation);
-      this.game.canvas.removeEventListener("drop", importDroppedMap);
-      fileInput.remove();
+      this.keys.pause.off("down", this.pauseHandler);
+      this.keys.pauseFallback.off("down", this.pauseHandler);
+      this.keys.options.off("down", this.optionsHandler);
+      this.keys.restart.off("down", this.restartHandler);
+      keyboard.off("keydown", this.unlockSfxHandler);
+      this.input.off("pointerdown", this.unlockSfxHandler);
     });
-  }
-
-  private createOptionsPanel(): void {
-    this.optionsText = this.add
-      .text(18, 74, "OPTIONS", {
-        fontFamily: '"Courier New", monospace',
-        fontSize: "12px",
-        color: "#ffd166",
-        backgroundColor: "#10091dcc",
-        padding: { x: 7, y: 4 },
-      })
-      .setDepth(35)
-      .setScrollFactor(0)
-      .setInteractive({ useHandCursor: true });
-    this.optionsText.on("pointerdown", () => this.openOptions());
-
-    const panel = document.createElement("div");
-    panel.className = "options-overlay";
-    panel.hidden = true;
-    panel.innerHTML = `
-      <form class="options-card">
-        <p class="options-kicker">Configuration du terrain</p>
-        <h2>Options de partie</h2>
-        <label>
-          Cadre
-          <select name="borderMode">
-            <option value="full">Cadre complet</option>
-            <option value="none">Aucun cadre</option>
-            <option value="top-and-sides">Haut et côtés</option>
-          </select>
-        </label>
-        <div class="options-grid">
-          <label>
-            Temps du tour
-            <input name="turnDuration" type="number" min="5" max="120" step="1" />
-          </label>
-          <label>
-            Temps de repli
-            <input name="retreatDuration" type="number" min="0" max="30" step="1" />
-          </label>
-        </div>
-        <label>
-          Montée de l'eau : <output data-water-output>0 px</output>
-          <input name="waterRise" type="range" min="0" max="200" step="1" />
-        </label>
-        <label class="options-check">
-          <input name="destructibleTerrain" type="checkbox" />
-          Terrain destructible
-        </label>
-        <p class="options-error" role="alert"></p>
-        <div class="options-actions">
-          <button type="button" data-options-cancel>Annuler</button>
-          <button type="submit">Appliquer et recommencer</button>
-        </div>
-      </form>
-    `;
-    document.body.append(panel);
-    this.optionsPanel = panel;
-
-    const form = panel.querySelector("form");
-    const waterInput = panel.querySelector<HTMLInputElement>(
-      'input[name="waterRise"]',
-    );
-    const waterOutput = panel.querySelector<HTMLOutputElement>(
-      "[data-water-output]",
-    );
-    if (form === null || waterInput === null || waterOutput === null) {
-      throw new Error("Unable to create the options form");
-    }
-
-    waterInput.addEventListener("input", () => {
-      waterOutput.value = `${waterInput.value} px`;
-    });
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      this.applyOptions(form);
-    });
-    panel
-      .querySelector("[data-options-cancel]")
-      ?.addEventListener("click", () => this.closeOptions());
-
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      panel.remove();
-      this.optionsPanel = null;
-    });
-  }
-
-  private openOptions(): void {
-    const panel = this.optionsPanel;
-    if (panel === null) {
-      return;
-    }
-
-    const border = panel.querySelector<HTMLSelectElement>(
-      'select[name="borderMode"]',
-    );
-    const turn = panel.querySelector<HTMLInputElement>(
-      'input[name="turnDuration"]',
-    );
-    const retreat = panel.querySelector<HTMLInputElement>(
-      'input[name="retreatDuration"]',
-    );
-    const water = panel.querySelector<HTMLInputElement>(
-      'input[name="waterRise"]',
-    );
-    const destructible = panel.querySelector<HTMLInputElement>(
-      'input[name="destructibleTerrain"]',
-    );
-    const waterOutput = panel.querySelector<HTMLOutputElement>(
-      "[data-water-output]",
-    );
-
-    if (border !== null) border.value = this.settings.borderMode;
-    if (turn !== null) turn.value = String(this.settings.turnDuration);
-    if (retreat !== null) retreat.value = String(this.settings.retreatDuration);
-    if (water !== null) water.value = String(this.settings.waterRise);
-    if (destructible !== null) {
-      destructible.checked = this.settings.destructibleTerrain;
-    }
-    if (waterOutput !== null) {
-      waterOutput.value = `${this.settings.waterRise} px`;
-    }
-
-    panel.hidden = false;
-    this.optionsOpen = true;
-  }
-
-  private closeOptions(): void {
-    if (this.optionsPanel !== null) {
-      this.optionsPanel.hidden = true;
-    }
-    this.optionsOpen = false;
-  }
-
-  private applyOptions(form: HTMLFormElement): void {
-    const values = new FormData(form);
-    const nextSettings = normalizeGameSettings({
-      borderMode: String(values.get("borderMode")) as GameSettings["borderMode"],
-      turnDuration: Number(values.get("turnDuration")),
-      retreatDuration: Number(values.get("retreatDuration")),
-      waterRise: Number(values.get("waterRise")),
-      destructibleTerrain: values.get("destructibleTerrain") === "on",
-    });
-    const error = form.querySelector<HTMLElement>(".options-error");
-
-    try {
-      const layout = createAutomaticLayout(
-        this.terrain,
-        this.activeMap.seed,
-        this.terrain.height - nextSettings.waterRise,
-      );
-      this.settings = nextSettings;
-      this.activeMap.layout = layout;
-      this.terrain.setBorderMode(nextSettings.borderMode);
-      this.simulation = new GameSimulation(
-        this.terrain,
-        this.activeMap.seed,
-        layout,
-        nextSettings,
-      );
-      localStorage.setItem("zgueg-game-settings", JSON.stringify(nextSettings));
-      this.accumulator = 0;
-      this.pendingEdges = EMPTY_EDGES();
-      this.configureCamera(true);
-      this.closeOptions();
-    } catch (caught) {
-      if (error !== null) {
-        error.textContent =
-          caught instanceof Error ? caught.message : "Réglages impossibles.";
-      }
-    }
-  }
-
-  private loadSettings(): GameSettings {
-    try {
-      const stored = localStorage.getItem("zgueg-game-settings");
-      return stored === null
-        ? { ...DEFAULT_GAME_SETTINGS }
-        : normalizeGameSettings(JSON.parse(stored) as Partial<GameSettings>);
-    } catch {
-      return { ...DEFAULT_GAME_SETTINGS };
-    }
-  }
-
-  private async importMap(file: File): Promise<void> {
-    if (this.loadingMap) {
-      return;
-    }
-
-    this.loadingMap = true;
-    this.simulation.message = `Analyse de ${file.name}...`;
-    this.importText.setText("ANALYSE...");
-    this.renderFrame();
-
-    try {
-      const map = await loadGameMap(new LocalFileMapSource(file));
-      this.assertTextureSupported(map);
-      this.applyGameMap(map);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Import impossible.";
-      this.simulation.message = message;
-      this.importText.setText("IMPORTER PNG");
-    } finally {
-      this.loadingMap = false;
-    }
-  }
-
-  private assertTextureSupported(map: GameMap): void {
-    const renderer = this.game.renderer as unknown as {
-      gl?: WebGLRenderingContext;
-    };
-    const maximum = renderer.gl?.getParameter(renderer.gl.MAX_TEXTURE_SIZE) as
-      | number
-      | undefined;
-
-    if (
-      maximum !== undefined &&
-      (map.terrain.width > maximum || map.terrain.height > maximum)
-    ) {
-      throw new Error(
-        `Cette carte dépasse la texture maximale de ${maximum} px du navigateur.`,
-      );
-    }
-  }
-
-  private applyGameMap(map: GameMap): void {
-    map.terrain.setBorderMode(this.settings.borderMode);
-    map.layout = createAutomaticLayout(
-      map.terrain,
-      map.seed,
-      map.terrain.height - this.settings.waterRise,
-    );
-    this.activeMap = map;
-    this.terrain = map.terrain;
-    this.simulation = new GameSimulation(
-      map.terrain,
-      map.seed,
-      map.layout,
-      this.settings,
-    );
-    this.mapBackground
-      .setSize(map.terrain.width, map.terrain.height)
-      .setDisplaySize(map.terrain.width, map.terrain.height)
-      .setFillStyle(0x050508, map.source === "local" ? 1 : 0);
-    this.createTerrainTexture(map);
-    this.accumulator = 0;
-    this.pendingEdges = EMPTY_EDGES();
-    this.importText.setText(
-      `${this.shortMapName(map.name)}  ${map.terrain.width}×${map.terrain.height}`,
-    );
-    this.configureCamera(true);
-  }
-
-  private shortMapName(name: string): string {
-    const withoutExtension = name.replace(/\.png$/i, "");
-    return withoutExtension.length <= 24
-      ? withoutExtension.toUpperCase()
-      : `${withoutExtension.slice(0, 21).toUpperCase()}...`;
   }
 
   private configureCamera(snap: boolean): void {
@@ -545,7 +376,7 @@ export class GameScene extends Phaser.Scene {
     camera.scrollY += (desiredY - camera.scrollY) * smoothing;
   }
 
-  private captureInputEdges(): void {
+  private captureInputEdges(): boolean {
     const justDown = Phaser.Input.Keyboard.JustDown;
     const justUp = Phaser.Input.Keyboard.JustUp;
 
@@ -553,23 +384,39 @@ export class GameScene extends Phaser.Scene {
     this.pendingEdges.useReleased ||= justUp(this.keys.space);
     this.pendingEdges.alternatePressed ||= justDown(this.keys.enter);
     this.pendingEdges.alternateReleased ||= justUp(this.keys.enter);
-    this.pendingEdges.selectRopePressed ||=
-      justDown(this.keys.rope) || justDown(this.keys.ropeFallback);
-    this.pendingEdges.selectBazookaPressed ||=
-      justDown(this.keys.bazooka) || justDown(this.keys.bazookaFallback);
-    this.pendingEdges.restartPressed ||= justDown(this.keys.restart);
+    if (justDown(this.keys.rope)) this.pendingEdges.selectToolPressed = "rope";
+    if (justDown(this.keys.bazooka)) {
+      this.pendingEdges.selectToolPressed = "bazooka";
+    }
+    if (justDown(this.keys.grenade)) {
+      this.pendingEdges.selectToolPressed = "grenade";
+    }
+    if (justDown(this.keys.parachute)) {
+      this.pendingEdges.selectToolPressed = "parachute";
+    }
+    const fuseKeys: readonly [Phaser.Input.Keyboard.Key, GrenadeFuse][] = [
+      [this.keys.fuseOne, 1],
+      [this.keys.fuseTwo, 2],
+      [this.keys.fuseThree, 3],
+      [this.keys.fuseFour, 4],
+      [this.keys.fuseFive, 5],
+    ];
+    for (const [key, fuse] of fuseKeys) {
+      if (justDown(key)) this.pendingEdges.grenadeFusePressed = fuse;
+    }
+    this.pendingEdges.backJumpPressed ||= justDown(this.keys.backspace);
 
     if (justDown(this.keys.debug)) {
       this.debugVisible = !this.debugVisible;
       this.debugText.setVisible(this.debugVisible);
     }
-    if (justDown(this.keys.options)) {
-      if (this.optionsOpen) {
-        this.closeOptions();
-      } else {
-        this.openOptions();
-      }
-    }
+    return false;
+  }
+
+  private openPause(openOptions: boolean): void {
+    this.pendingEdges = EMPTY_EDGES();
+    this.scene.launch("pause", { openOptions });
+    this.scene.pause();
   }
 
   private createInputFrame(): InputFrame {
@@ -683,15 +530,28 @@ export class GameScene extends Phaser.Scene {
       strokeThickness: 4,
     };
 
-    this.add
-      .text(18, 14, "ZGUEG ARMAGEDDON", {
+    this.playerOneText = this.add
+      .text(26, 18, "", {
         ...commonStyle,
-        fontSize: "18px",
+        fontSize: "14px",
         color: "#f5aac9",
         fontStyle: "bold",
       })
       .setDepth(30)
       .setScrollFactor(0);
+
+    this.add
+      .text(26, 76, "ÉCHAP / P  PAUSE", {
+        ...commonStyle,
+        fontSize: "11px",
+        color: "#75e4ff",
+        backgroundColor: "#10091dcc",
+        padding: { x: 6, y: 3 },
+      })
+      .setDepth(30)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true })
+      .on("pointerdown", () => this.openPause(false));
 
     this.timerText = this.add
       .text(GAME_WIDTH / 2, 12, "15.00", {
@@ -704,7 +564,7 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0);
 
     this.statusText = this.add
-      .text(GAME_WIDTH - 18, 14, "", {
+      .text(GAME_WIDTH - 26, 18, "", {
         ...commonStyle,
         fontSize: "14px",
         align: "right",
@@ -727,11 +587,11 @@ export class GameScene extends Phaser.Scene {
     this.helpText = this.add
       .text(
         GAME_WIDTH / 2,
-        GAME_HEIGHT - 14,
-        "F8/1 CORDE   F1/2 BAZOOKA   ESPACE ACTION/LÂCHER   ENTRÉE DROP   O OPTIONS   R REJOUER   D DEBUG",
+        GAME_HEIGHT - 58,
+        "",
         {
           ...commonStyle,
-          fontSize: "11px",
+          fontSize: "10px",
           color: "#cdb7dd",
           align: "center",
         },
@@ -740,8 +600,49 @@ export class GameScene extends Phaser.Scene {
       .setDepth(30)
       .setScrollFactor(0);
 
+    this.toolButtons.clear();
+    const tools: readonly [Tool, string][] = [
+      ["rope", "F8  CORDE"],
+      ["bazooka", "F1  BAZOOKA"],
+      ["grenade", "F2  GRENADE"],
+      ["parachute", "F7  PARACHUTE"],
+    ];
+    tools.forEach(([tool, label], index) => {
+      const button = this.add
+        .text(196 + index * 144, GAME_HEIGHT - 42, label, {
+          ...commonStyle,
+          fontSize: "11px",
+          align: "center",
+          fixedWidth: 136,
+          backgroundColor: "#17102bdd",
+          padding: { x: 8, y: 9 },
+        })
+        .setDepth(31)
+        .setScrollFactor(0)
+        .setInteractive({ useHandCursor: true })
+        .on("pointerup", () => {
+          this.pendingEdges.selectToolPressed = tool;
+        });
+      this.toolButtons.set(tool, button);
+    });
+
+    this.grenadeFuseText = this.add
+      .text(0, 0, "", {
+        ...commonStyle,
+        fontSize: "11px",
+        fontStyle: "bold",
+        color: "#ffd166",
+        backgroundColor: "#10091ddd",
+        padding: { x: 4, y: 2 },
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(16)
+      .setVisible(false);
+
+    this.createPlayerIndicators();
+
     this.debugText = this.add
-      .text(14, 82, "", {
+      .text(16, 114, "", {
         ...commonStyle,
         fontSize: "11px",
         color: "#8fffd2",
@@ -765,6 +666,47 @@ export class GameScene extends Phaser.Scene {
   }
 
   private renderFrame(): void {
+    this.game.canvas.dataset.scene = "game";
+    this.game.canvas.dataset.timeRemaining = this.simulation.timeRemaining.toFixed(3);
+    this.game.canvas.dataset.waterRise = String(this.settings.waterRise);
+    this.game.canvas.dataset.mode = this.simulation.mode;
+    this.game.canvas.dataset.activePlayer = String(
+      this.simulation.activePlayerIndex + 1,
+    );
+    this.game.canvas.dataset.turnPhase = this.simulation.phase;
+    this.game.canvas.dataset.simulationHz = String(SIMULATION_HZ);
+    this.game.canvas.dataset.selectedTool = this.simulation.selectedTool;
+    this.game.canvas.dataset.grenadeFuse = String(this.simulation.grenadeFuse);
+    const liveGrenade = this.simulation.projectiles.find(
+      (projectile) => projectile.kind === "grenade",
+    );
+    this.game.canvas.dataset.grenadeFuseRemaining =
+      liveGrenade?.kind === "grenade"
+        ? liveGrenade.fuseRemaining.toFixed(3)
+        : "";
+    this.game.canvas.dataset.projectileCount = String(
+      this.simulation.projectiles.length,
+    );
+    this.game.canvas.dataset.playerOneHealth = String(
+      this.simulation.players[0]?.health ?? 0,
+    );
+    this.game.canvas.dataset.playerTwoHealth = String(
+      this.simulation.players[1]?.health ?? 0,
+    );
+    this.game.canvas.dataset.lastImpactSpeed =
+      this.simulation.player.lastImpactSpeed.toFixed(3);
+    this.game.canvas.dataset.lastImpactDamage = String(
+      this.simulation.player.lastImpactDamage,
+    );
+    this.game.canvas.dataset.playerOneName =
+      this.simulation.players[0]?.name ?? "";
+    this.game.canvas.dataset.playerTwoName =
+      this.simulation.players[1]?.name ?? "";
+    this.game.canvas.dataset.parachute = this.simulation.player.parachuteDeployed
+      ? "open"
+      : this.simulation.player.parachuteArmed
+        ? "armed"
+        : "closed";
     this.drawEnvironment();
     this.worldGraphics.clear();
     this.uiGraphics.clear();
@@ -774,11 +716,45 @@ export class GameScene extends Phaser.Scene {
     this.drawCrate();
     this.drawTarget();
     this.drawProjectiles();
+    this.updateGrenadeFuseText();
     this.drawExplosions();
-    this.drawPlayer();
+    this.drawPlayers();
+    this.updatePlayerIndicators();
     this.drawWindAndCharge();
     this.drawProjectileIndicator();
     this.updateText();
+  }
+
+  private captureInterpolationState(): void {
+    this.previousPlayerPositions = this.simulation.players.map((player) => ({
+      ...player.position,
+    }));
+    this.previousProjectilePositions = this.simulation.projectiles.map(
+      (projectile) => ({ ...projectile.position }),
+    );
+  }
+
+  private interpolatePosition(current: Vec2, previous?: Vec2): Vec2 {
+    if (previous === undefined) return current;
+    const alpha = clamp(this.accumulator / FIXED_STEP, 0, 1);
+    return {
+      x: previous.x + (current.x - previous.x) * alpha,
+      y: previous.y + (current.y - previous.y) * alpha,
+    };
+  }
+
+  private getPlayerRenderPosition(player: 0 | 1): Vec2 {
+    return this.interpolatePosition(
+      this.simulation.players[player]!.position,
+      this.previousPlayerPositions[player],
+    );
+  }
+
+  private getProjectileRenderPosition(index: number): Vec2 {
+    return this.interpolatePosition(
+      this.simulation.projectiles[index]!.position,
+      this.previousProjectilePositions[index],
+    );
   }
 
   private drawEnvironment(): void {
@@ -833,16 +809,42 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private showDamageFeedback(playerId: 0 | 1, damage: number): void {
+    const player = this.simulation.players[playerId];
+    if (player === undefined) return;
+    const text = this.add
+      .text(player.position.x, player.position.y - 34, `-${damage}`, {
+        fontFamily: '"Courier New", monospace',
+        fontSize: "18px",
+        color: "#ffec6e",
+        fontStyle: "bold",
+        stroke: "#54152d",
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(35);
+    this.tweens.add({
+      targets: text,
+      y: text.y - 36,
+      alpha: 0,
+      scale: 1.35,
+      duration: 850,
+      ease: "Cubic.easeOut",
+      onComplete: () => text.destroy(),
+    });
+  }
+
   private drawAimGuide(): void {
     if (
       this.simulation.phase !== "active" ||
-      (this.simulation.rope.attached &&
-        this.simulation.selectedTool === "bazooka")
+      this.simulation.selectedTool === "parachute" ||
+      (this.simulation.rope.attached && this.simulation.selectedTool !== "rope")
     ) {
       return;
     }
 
     const player = this.simulation.player;
+    const position = this.getPlayerRenderPosition(player.id);
     const direction = this.simulation.getAimDirection();
     const length = this.simulation.selectedTool === "rope" ? 54 : 42;
     const color = this.simulation.selectedTool === "rope" ? 0x75e4ff : 0xffd36e;
@@ -850,10 +852,10 @@ export class GameScene extends Phaser.Scene {
     this.worldGraphics.lineStyle(1, color, 0.75);
     for (let step = 12; step < length; step += 8) {
       this.worldGraphics.lineBetween(
-        player.position.x + direction.x * step,
-        player.position.y + direction.y * step,
-        player.position.x + direction.x * (step + 4),
-        player.position.y + direction.y * (step + 4),
+        position.x + direction.x * step,
+        position.y + direction.y * step,
+        position.x + direction.x * (step + 4),
+        position.y + direction.y * (step + 4),
       );
     }
   }
@@ -864,8 +866,11 @@ export class GameScene extends Phaser.Scene {
     }
 
     const rope = this.simulation.rope;
-    const player = this.simulation.player;
-    const points = [rope.anchor, ...rope.pivots, player.position];
+    const points = [
+      rope.anchor,
+      ...rope.pivots,
+      this.getPlayerRenderPosition(this.simulation.activePlayerIndex),
+    ];
     for (let index = 1; index < points.length; index += 1) {
       const start = points[index - 1]!;
       const end = points[index]!;
@@ -903,6 +908,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawTarget(): void {
+    if (this.simulation.mode !== "training-roper") return;
     const { x, y } = this.simulation.target.position;
     const alpha = this.simulation.target.hit ? 0.35 : 1;
     this.worldGraphics.fillStyle(0x170c22, 0.6);
@@ -918,22 +924,45 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawProjectiles(): void {
-    for (const projectile of this.simulation.projectiles) {
-      this.worldGraphics.fillStyle(0xfff0a6);
-      this.worldGraphics.fillCircle(projectile.position.x, projectile.position.y, 4);
-      this.worldGraphics.fillStyle(0xff6c4f, 0.75);
-      this.worldGraphics.fillCircle(
-        projectile.position.x - projectile.velocity.x * 0.008,
-        projectile.position.y - projectile.velocity.y * 0.008,
-        3,
-      );
-    }
+    this.simulation.projectiles.forEach((projectile, index) => {
+      const position = this.getProjectileRenderPosition(index);
+      if (projectile.kind === "grenade") {
+        this.worldGraphics.fillStyle(0x14241f);
+        this.worldGraphics.fillCircle(
+          position.x,
+          position.y,
+          PHYSICS.grenadeRadius + 2,
+        );
+        this.worldGraphics.fillStyle(0x8fd36b);
+        this.worldGraphics.fillCircle(
+          position.x,
+          position.y,
+          PHYSICS.grenadeRadius,
+        );
+        this.worldGraphics.fillStyle(0xffd166);
+        this.worldGraphics.fillRect(
+          position.x - 1,
+          position.y - PHYSICS.grenadeRadius - 4,
+          3,
+          4,
+        );
+      } else {
+        this.worldGraphics.fillStyle(0xfff0a6);
+        this.worldGraphics.fillCircle(position.x, position.y, 4);
+        this.worldGraphics.fillStyle(0xff6c4f, 0.75);
+        this.worldGraphics.fillCircle(
+          position.x - projectile.velocity.x * 0.008,
+          position.y - projectile.velocity.y * 0.008,
+          3,
+        );
+      }
+    });
   }
 
   private drawExplosions(): void {
     for (const explosion of this.simulation.explosions) {
       const progress = clamp(explosion.age / explosion.duration, 0, 1);
-      const radius = PHYSICS.explosionRadius * (0.15 + progress * 0.85);
+      const radius = explosion.radius * (0.15 + progress * 0.85);
       this.worldGraphics.fillStyle(0xff4f63, (1 - progress) * 0.35);
       this.worldGraphics.fillCircle(explosion.position.x, explosion.position.y, radius);
       this.worldGraphics.fillStyle(0xffd166, (1 - progress) * 0.8);
@@ -951,36 +980,166 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private drawPlayer(): void {
-    const player = this.simulation.player;
-    const x = Math.round(player.position.x);
-    const y = Math.round(player.position.y);
-    const skin = player.health > 35 ? 0xf39ab1 : 0xb96682;
-    const highlight = player.health > 35 ? 0xffc1cc : 0xda8ca0;
+  private updateGrenadeFuseText(): void {
+    const grenade = this.simulation.projectiles.find(
+      (projectile) => projectile.kind === "grenade",
+    );
+    if (grenade?.kind !== "grenade") {
+      this.grenadeFuseText.setVisible(false);
+      return;
+    }
+    const displayed = Math.max(
+      0.1,
+      Math.ceil(grenade.fuseRemaining * 10) / 10,
+    );
+    const position = this.getProjectileRenderPosition(
+      this.simulation.projectiles.indexOf(grenade),
+    );
+    this.grenadeFuseText
+      .setText(`${displayed.toFixed(1)} s`)
+      .setPosition(position.x, position.y - 12)
+      .setVisible(true);
+  }
 
-    this.worldGraphics.fillStyle(0x110a19, 0.55);
-    this.worldGraphics.fillEllipse(x, y + 14, 30, 7);
+  private drawPlayers(): void {
+    const bounceAge =
+      this.ropeBounceVisual === null
+        ? Number.POSITIVE_INFINITY
+        : (this.time.now - this.ropeBounceVisual.startedAt) / 180;
+    const bounceStrength =
+      this.ropeBounceVisual === null
+        ? 0
+        : clamp(1 - bounceAge, 0, 1) *
+          clamp(
+            this.ropeBounceVisual.speed /
+              (PHYSICS.ropeMaxSpeed * this.simulation.motionScale),
+            0.25,
+            1,
+          );
+    for (const player of this.simulation.players) {
+      const position = this.getPlayerRenderPosition(player.id);
+      if (player.parachuteDeployed) this.drawParachute(position, player.id);
+      const active = player.id === this.simulation.activePlayerIndex;
+      drawZgueg(this.worldGraphics, {
+        position,
+        velocity: player.velocity,
+        facing: player.facing,
+        grounded: player.grounded,
+        health: player.health,
+        airAction: player.airAction,
+        rotation: player.rotation,
+        mobility: player.mobility,
+        slideCause: player.slideCause,
+        phase: this.simulation.phase,
+        ropeAttached: active && this.simulation.rope.attached,
+        selectedTool: active ? this.simulation.selectedTool : "rope",
+        chargeRatio: active ? this.simulation.chargeRatio : 0,
+        timeMs: this.time.now,
+        bounceStrength: active ? bounceStrength : 0,
+        bounceNormal: active ? (this.ropeBounceVisual?.normal ?? null) : null,
+        playerId: player.id,
+        parachuteDeployed: player.parachuteDeployed,
+      });
+    }
+  }
 
-    this.worldGraphics.fillStyle(0x53233e);
-    this.worldGraphics.fillCircle(x - 6, y + 7, 8);
-    this.worldGraphics.fillCircle(x + 6, y + 7, 8);
-    this.worldGraphics.fillStyle(skin);
-    this.worldGraphics.fillCircle(x - 6, y + 5, 7);
-    this.worldGraphics.fillCircle(x + 6, y + 5, 7);
+  private drawParachute(position: Vec2, player: 0 | 1): void {
+    const color = player === 0 ? 0xf5aac9 : 0x75e4ff;
+    const canopyX = position.x + Math.sin(this.time.now * 0.006 + player) * 2;
+    const canopyY = position.y - 50;
+    this.worldGraphics.lineStyle(1.5, 0xf9eaff, 0.8);
+    for (const [canopyOffset, harnessOffset] of [
+      [-25, -5],
+      [-9, -3],
+      [9, 3],
+      [25, 5],
+    ] as const) {
+      this.worldGraphics.lineBetween(
+        canopyX + canopyOffset,
+        canopyY + 6,
+        position.x + harnessOffset,
+        position.y - 17,
+      );
+    }
+    this.worldGraphics.fillStyle(0x10091d, 0.95);
+    this.worldGraphics.fillEllipse(canopyX, canopyY + 2, 62, 28);
+    this.worldGraphics.fillStyle(color);
+    this.worldGraphics.fillEllipse(canopyX, canopyY - 1, 57, 23);
+    this.worldGraphics.fillStyle(0xf9eaff, 0.8);
+    this.worldGraphics.fillTriangle(
+      canopyX,
+      canopyY - 12,
+      canopyX - 7,
+      canopyY + 8,
+      canopyX + 7,
+      canopyY + 8,
+    );
+    this.worldGraphics.lineStyle(1, 0x10091d, 0.75);
+    this.worldGraphics.lineBetween(canopyX, canopyY - 12, canopyX, canopyY + 9);
+    this.worldGraphics.lineBetween(canopyX - 16, canopyY - 8, canopyX - 7, canopyY + 8);
+    this.worldGraphics.lineBetween(canopyX + 16, canopyY - 8, canopyX + 7, canopyY + 8);
+    for (const offset of [-21, -7, 7, 21]) {
+      this.worldGraphics.fillStyle(0x10091d, 0.95);
+      this.worldGraphics.fillCircle(canopyX + offset, canopyY + 8, 3);
+    }
+  }
 
-    this.worldGraphics.fillStyle(0x6b2c4c);
-    this.worldGraphics.fillRoundedRect(x - 7, y - 17, 14, 23, 6);
-    this.worldGraphics.fillStyle(skin);
-    this.worldGraphics.fillRoundedRect(x - 6, y - 18, 12, 23, 5);
-    this.worldGraphics.fillStyle(highlight);
-    this.worldGraphics.fillEllipse(x, y - 17, 15, 9);
+  private createPlayerIndicators(): void {
+    this.playerIndicators.clear();
+    for (const id of [0, 1] as const) {
+      const label = this.add.text(54, 2, "", {
+        fontFamily: '"Courier New", monospace',
+        fontSize: "10px",
+        color: "#fff2ff",
+        fontStyle: "bold",
+        stroke: "#10091d",
+        strokeThickness: 3,
+        align: "center",
+      }).setOrigin(0.5, 0);
+      const container = this.add
+        .container(0, 0, [label])
+        .setDepth(25)
+        .setScrollFactor(0)
+        .setVisible(false);
+      this.playerIndicators.set(id, {
+        container,
+        label,
+      });
+    }
+  }
 
-    const eyeX = x + player.facing * 3;
-    this.worldGraphics.fillStyle(0x23101d);
-    this.worldGraphics.fillRect(eyeX - 1, y - 19, 2, 2);
-    this.worldGraphics.fillRect(eyeX + player.facing * 3 - 1, y - 18, 2, 2);
-    this.worldGraphics.fillStyle(0xffd8df, 0.8);
-    this.worldGraphics.fillRect(x - 3, y - 14, 2, 5);
+  private updatePlayerIndicators(): void {
+    const camera = this.cameras.main;
+    let visibleCount = 0;
+    for (const id of [0, 1] as const) {
+      const indicator = this.playerIndicators.get(id);
+      const player = this.simulation.players[id];
+      if (indicator === undefined || player === undefined || player.health <= 0) {
+        indicator?.container.setVisible(false);
+        continue;
+      }
+
+      const layout = resolveZguegIndicatorLayout({
+        position: this.getPlayerRenderPosition(id),
+        parachuteDeployed: player.parachuteDeployed,
+        cameraScroll: { x: camera.scrollX, y: camera.scrollY },
+        cameraZoom: camera.zoom,
+        viewportWidth: GAME_WIDTH,
+        viewportHeight: GAME_HEIGHT,
+        indicatorWidth: 108,
+        indicatorHeight: 28,
+        topSafeArea: 74,
+        bottomSafeArea: 58,
+      });
+      indicator.container
+        .setPosition(layout.x, layout.y)
+        .setVisible(layout.visible);
+      if (!layout.visible) continue;
+
+      visibleCount += 1;
+      indicator.label.setText(`${player.name}\n${player.health} PV`);
+    }
+    this.game.canvas.dataset.playerIndicatorCount = String(visibleCount);
   }
 
   private drawWindAndCharge(): void {
@@ -988,6 +1147,34 @@ export class GameScene extends Phaser.Scene {
     const wind = this.simulation.wind;
     const windWidth = clamp(Math.abs(wind) * 0.42, 12, 48);
     const direction = Math.sign(wind) || 1;
+
+    this.uiGraphics.fillStyle(0x10091d, 0.88);
+    this.uiGraphics.fillRoundedRect(14, 10, 196, 58, 8);
+    this.uiGraphics.fillRoundedRect(GAME_WIDTH - 210, 10, 196, 58, 8);
+    this.uiGraphics.lineStyle(
+      this.simulation.activePlayerIndex === 0 ? 3 : 1,
+      0xf5aac9,
+      0.95,
+    );
+    this.uiGraphics.strokeRoundedRect(14, 10, 196, 58, 8);
+    this.uiGraphics.lineStyle(
+      this.simulation.activePlayerIndex === 1 ? 3 : 1,
+      0x75e4ff,
+      0.95,
+    );
+    this.uiGraphics.strokeRoundedRect(GAME_WIDTH - 210, 10, 196, 58, 8);
+    const firstHealth = this.simulation.players[0]?.health ?? 0;
+    const secondHealth = this.simulation.players[1]?.health ?? 0;
+    this.uiGraphics.fillStyle(0x2a1839);
+    this.uiGraphics.fillRect(26, 53, 170, 7);
+    this.uiGraphics.fillRect(GAME_WIDTH - 196, 53, 170, 7);
+    this.uiGraphics.fillStyle(0xf5aac9);
+    this.uiGraphics.fillRect(26, 53, 1.7 * firstHealth, 7);
+    this.uiGraphics.fillStyle(0x75e4ff);
+    this.uiGraphics.fillRect(GAME_WIDTH - 196, 53, 1.7 * secondHealth, 7);
+
+    this.uiGraphics.fillStyle(0x090612, 0.9);
+    this.uiGraphics.fillRoundedRect(184, GAME_HEIGHT - 52, 592, 46, 9);
 
     this.uiGraphics.fillStyle(0x10091d, 0.75);
     this.uiGraphics.fillRoundedRect(centerX - 66, 88, 132, 27, 7);
@@ -1018,6 +1205,13 @@ export class GameScene extends Phaser.Scene {
         178 * this.simulation.chargeRatio,
         8,
       );
+    }
+
+    if (this.debugVisible) {
+      this.uiGraphics.fillStyle(0x050208, 0.82);
+      this.uiGraphics.fillRoundedRect(8, 108, 330, 350, 8);
+      this.uiGraphics.lineStyle(1, 0x8fffd2, 0.45);
+      this.uiGraphics.strokeRoundedRect(8, 108, 330, 350, 8);
     }
   }
 
@@ -1070,32 +1264,94 @@ export class GameScene extends Phaser.Scene {
 
   private updateText(): void {
     const simulation = this.simulation;
-    const tool = simulation.selectedTool === "rope" ? "CORDE" : "BAZOOKA";
+    const toolNames: Record<Tool, string> = {
+      rope: "CORDE",
+      bazooka: "BAZOOKA",
+      grenade: "GRENADE",
+      parachute: "PARACHUTE",
+    };
+    const tool = toolNames[simulation.selectedTool];
     const crate = simulation.crate.collected ? "OK" : "À PRENDRE";
     const rope = simulation.rope.attached
       ? `${simulation.rope.length.toFixed(0)} px`
       : "LIBRE";
 
-    const displayedTime =
-      simulation.phase === "retreat"
-        ? simulation.retreatRemaining
-        : simulation.timeRemaining;
+    const displayedTime = simulation.phase === "retreat"
+      ? simulation.retreatRemaining
+      : simulation.timeRemaining;
     this.timerText.setText(
-      simulation.phase === "retreat"
-        ? `REPLI ${displayedTime.toFixed(2)}`
-        : displayedTime.toFixed(2),
+      simulation.phase === "countdown"
+        ? `J${simulation.activePlayerIndex + 1}`
+        : simulation.phase === "retreat"
+          ? `REPLI ${displayedTime.toFixed(1)}`
+          : simulation.phase === "settling"
+            ? "STABILISATION"
+            : `TOUR ${simulation.turnNumber}  ${displayedTime.toFixed(1)}`,
     );
     this.timerText.setColor(displayedTime <= 5 ? "#ff6d7f" : "#f9eaff");
+    const first = simulation.players[0];
+    const second = simulation.players[1];
+    this.playerOneText.setText(
+      first === undefined ? "" : `JOUEUR 1\n${first.health} PV`,
+    );
     this.statusText.setText(
-      `OUTIL ${tool}\nCAISSE ${crate}\nVIE ${simulation.player.health}\n${this.settings.destructibleTerrain ? "TERRAIN DESTRUCTIBLE" : "TERRAIN SOLIDE"}`,
+      second === undefined ? "" : `JOUEUR 2\n${second.health} PV`,
     );
     this.messageText.setText(simulation.message);
+
+    const parachute = simulation.player.parachuteDeployed
+      ? "VOILE OUVERTE — ESPACE POUR LARGUER — ENTRÉE POUR ATTAQUER"
+      : simulation.player.parachuteArmed
+        ? "PARACHUTE ARMÉ — OUVERTURE AUTOMATIQUE EN CHUTE"
+        : "";
+    const liveGrenade = simulation.projectiles.find(
+      (projectile) => projectile.kind === "grenade",
+    );
+    const hint = parachute ||
+      (simulation.selectedTool === "grenade"
+        ? liveGrenade?.kind === "grenade"
+          ? `GRENADE EN VOL — MÈCHE ${Math.max(0.1, Math.ceil(liveGrenade.fuseRemaining * 10) / 10).toFixed(1)} s`
+          : `MÈCHE ${simulation.grenadeFuse} s — 1 À 5 POUR RÉGLER — ESPACE CHARGE — ENTRÉE DROP`
+        : simulation.selectedTool === "parachute"
+          ? "PARACHUTE ARMÉ — CHANGE D'OUTIL APRÈS OUVERTURE POUR ATTAQUER"
+          : simulation.selectedTool === "rope"
+            ? "ESPACE TIR/LÂCHER — ENTRÉE REROPE ARRIÈRE — FLÈCHES PILOTAGE"
+            : "ESPACE CHARGE — ENTRÉE DROP DEPUIS CORDE OU PARACHUTE");
+    this.helpText.setText(`${tool}  •  CAISSE ${crate}  •  ${hint}`);
+    for (const [candidate, button] of this.toolButtons) {
+      const selected = candidate === simulation.selectedTool;
+      button
+        .setText(
+          candidate === "grenade"
+            ? `F2  GRENADE  ${simulation.grenadeFuse} s`
+            : candidate === "rope"
+              ? "F8  CORDE"
+              : candidate === "bazooka"
+                ? "F1  BAZOOKA"
+                : "F7  PARACHUTE",
+        )
+        .setColor(selected ? "#10091d" : "#d8c3e6")
+        .setBackgroundColor(selected ? "#75e4ff" : "#17102b");
+    }
 
     this.debugText.setText(
       [
         `POS ${simulation.player.position.x.toFixed(1)}, ${simulation.player.position.y.toFixed(1)}`,
         `VEL ${simulation.player.velocity.x.toFixed(1)}, ${simulation.player.velocity.y.toFixed(1)}`,
         `SOL ${simulation.player.grounded ? "OUI" : "NON"}`,
+        `MOBILITÉ ${simulation.player.mobility}`,
+        `GLISSE ${simulation.player.slideCause}`,
+        `NORMALE ${simulation.player.supportNormal === null ? "-" : `${simulation.player.supportNormal.x.toFixed(2)}, ${simulation.player.supportNormal.y.toFixed(2)}`}`,
+        `IMPACT ${simulation.player.lastImpactSpeed.toFixed(1)} / DÉGÂTS ${simulation.player.lastImpactDamage}`,
+        `NORMALE I ${simulation.player.lastImpactNormal === null ? "-" : `${simulation.player.lastImpactNormal.x.toFixed(2)}, ${simulation.player.lastImpactNormal.y.toFixed(2)}`}`,
+        `SEUILS ${(PHYSICS.impactDamageSafeSpeed * simulation.motionScale).toFixed(0)}-${(PHYSICS.impactDamageFullSpeed * simulation.motionScale).toFixed(0)}`,
+        `REBOND C ${simulation.isRopeStrongBounceArmed ? "FORT" : "AMORTI"} / ${this.ropeBounceVisual?.speed.toFixed(1) ?? "-"}`,
+        `BUDGET C ${simulation.ropeBounceEnergyBudget?.toFixed(1) ?? "LIBRE"}`,
+        `AIR ${simulation.player.airAction}`,
+        `DOUBLE ${simulation.backflipWindowRemaining.toFixed(2)} s`,
+        `VITESSE ${this.settings.motionSpeed} %`,
+        `MOTEUR ${SIMULATION_HZ} Hz / 16.16`,
+        `ROT ${simulation.player.rotation.toFixed(2)} rad`,
         `CORDE ${rope}`,
         `PIVOTS ${simulation.rope.pivots.length}`,
         `FIXE ${simulation.ropeFixedLength.toFixed(1)} px`,
@@ -1103,18 +1359,25 @@ export class GameScene extends Phaser.Scene {
         `ANGLE B ${simulation.bazookaAimElevation.toFixed(1)}°`,
         `VENT ${simulation.wind.toFixed(1)} px/s²`,
         `EAU Y=${simulation.waterSurface.toFixed(0)}`,
+        `MODE ${simulation.mode}`,
+        `JOUEUR ${simulation.activePlayerIndex + 1} / TOUR ${simulation.turnNumber}`,
+        `OUTIL ${tool} / MÈCHE ${simulation.grenadeFuse}`,
+        `PARACHUTE ${simulation.player.parachuteDeployed ? "OUVERT" : simulation.player.parachuteArmed ? "ARMÉ" : "FERMÉ"}`,
       ].join("\n"),
     );
 
     const finished = simulation.phase === "success" || simulation.phase === "failure";
-    this.resultText.setVisible(finished);
+    const countingDown = simulation.phase === "countdown";
+    this.resultText.setVisible(finished || countingDown);
     this.resultText.setColor(
       simulation.phase === "success" ? "#8fffc1" : "#ff8192",
     );
     this.resultText.setText(
-      finished
-        ? `${simulation.phase === "success" ? "TOUR VALIDÉ" : "TOUR RATÉ"}\n${simulation.message}\n\nR pour recommencer`
-        : "",
+      countingDown
+        ? `JOUEUR ${simulation.activePlayerIndex + 1}\n${Math.max(1, Math.ceil(simulation.countdownRemaining))}`
+        : finished
+          ? `${simulation.mode === "roper-2p" ? "MATCH TERMINÉ" : simulation.phase === "success" ? "TOUR VALIDÉ" : "TOUR RATÉ"}\n${simulation.message}\n\nR pour recommencer`
+          : "",
     );
     this.helpText.setAlpha(finished ? 0.35 : 1);
   }

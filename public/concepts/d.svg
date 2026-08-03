@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0c0818"/>
+  <rect x="16" y="16" width="480" height="480" fill="#17102b" stroke="#a98bff" stroke-width="4"/>
+  <text x="32" y="54" fill="#a98bff" font-family="monospace" font-size="24" font-weight="bold">D. GLAND TRAPU</text>
+  <text x="32" y="82" fill="#d8b7e8" font-family="monospace" font-size="14">compact, expressif, rebondissant</text>
+  <g shape-rendering="crispEdges">
+    <path d="M144 360h-16v-64h16v-24h32v-96h-16v-56h24V96h32V80h80v16h32v24h24v56h-16v24h-32v72h32v24h16v64h-24v32h-64v-24h-16v24h-64v-32z" fill="#35152e"/>
+    <path d="M160 352h-16v-48h16v-16h32V184h-16v-48h16v-16h32v-16h64v16h32v16h16v48h-16v8h-32v96h32v16h16v48h-16v24h-48v-24h-32v24h-48v-24z" fill="#f08ca9"/>
+    <path d="M176 136h16v-16h32v-16h64v16h32v16h16v48h-16v8H192l-16-16z" fill="#d7658b"/>
+    <rect x="192" y="184" width="128" height="8" fill="#8f405e"/>
+    <rect x="216" y="136" width="20" height="28" fill="#35152e"/>
+    <rect x="276" y="136" width="20" height="28" fill="#35152e"/>
+    <rect x="220" y="136" width="12" height="20" fill="#fff7ee"/>
+    <rect x="280" y="136" width="12" height="20" fill="#fff7ee"/>
+    <rect x="228" y="144" width="4" height="8" fill="#170c18"/>
+    <rect x="288" y="144" width="4" height="8" fill="#170c18"/>
+    <rect x="236" y="172" width="40" height="8" fill="#5b1938"/>
+    <rect x="208" y="216" width="12" height="56" fill="#ffb9c7" opacity=".7"/>
+    <path d="M144 312h16v-24h56v24h16v56h-16v16h-56v-16h-16z" fill="#d97898"/>
+    <path d="M280 312h16v-24h56v24h16v56h-16v16h-56v-16h-16z" fill="#d97898"/>
+    <rect x="144" y="376" width="88" height="16" fill="#75e4ff"/>
+    <rect x="280" y="376" width="88" height="16" fill="#75e4ff"/>
+  </g>
+  <text x="32" y="462" fill="#fff2ff" font-family="monospace" font-size="15">Impact visuel maximal a petite taille</text>
+</svg>

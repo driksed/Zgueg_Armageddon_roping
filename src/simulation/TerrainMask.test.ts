@@ -29,6 +29,75 @@ describe("TerrainMask", () => {
     expect(result.grounded).toBe(true);
     expect(position.y).toBeLessThan(392);
     expect(velocity.y).toBeLessThanOrEqual(0);
+    expect(result.supportNormal?.y).toBeLessThan(-0.8);
+    expect(result.impactSpeed).toBeGreaterThan(0);
+    expect(result.impactNormal?.y).toBeLessThan(-0.8);
+  });
+
+  it("does not treat a vertical wall as support", () => {
+    const terrain = new TerrainMask(120, 100);
+    terrain.setBorderMode("none");
+    for (let y = 0; y < terrain.height; y += 1) {
+      terrain.cells[y * terrain.width + 70] = 1;
+    }
+    const position = { x: 60, y: 50 };
+    const velocity = { x: 120, y: 0 };
+
+    const result = terrain.resolveCircle(position, velocity, 12);
+
+    expect(result.collided).toBe(true);
+    expect(result.grounded).toBe(false);
+    expect(result.supportNormal).toBeNull();
+    expect(result.impactNormal?.x).toBeLessThan(-0.8);
+    expect(velocity.x).toBeLessThanOrEqual(0);
+  });
+
+  it("grounds the 9x16 W:A worm mask on a flat surface", () => {
+    const terrain = new TerrainMask(120, 100);
+    terrain.setBorderMode("none");
+    terrain.cells.fill(1, 60 * terrain.width);
+    const position = { x: 40, y: 52 };
+    const velocity = { x: 0, y: 20 };
+
+    const result = terrain.resolveWorm(position, velocity);
+
+    expect(result.grounded).toBe(true);
+    expect(result.supportNormal?.y).toBeLessThan(-0.9);
+    expect(position).toEqual({ x: 40, y: 52 });
+  });
+
+  it("walks up a 14-pixel raster step but rejects 15 pixels", () => {
+    const makeStep = (rise: number): TerrainMask => {
+      const terrain = new TerrainMask(120, 100);
+      terrain.setBorderMode("none");
+      for (let x = 0; x < terrain.width; x += 1) {
+        const top = x < 60 ? 70 : 70 - rise;
+        for (let y = top; y < terrain.height; y += 1) {
+          terrain.cells[y * terrain.width + x] = 1;
+        }
+      }
+      return terrain;
+    };
+
+    const allowedPosition = { x: 55, y: 62 };
+    const allowed = makeStep(14).moveWormAlongTerrain(allowedPosition, 6);
+    expect(allowed).toEqual({ moved: true, grounded: true });
+    expect(allowedPosition).toEqual({ x: 61, y: 48 });
+
+    const blockedPosition = { x: 55, y: 62 };
+    const blocked = makeStep(15).moveWormAlongTerrain(blockedPosition, 6);
+    expect(blocked).toEqual({ moved: false, grounded: true });
+    expect(blockedPosition).toEqual({ x: 55, y: 62 });
+  });
+
+  it("clones cells without sharing crater mutations", () => {
+    const terrain = TerrainMask.createPrototypeMap(960, 540);
+    const clone = terrain.clone();
+
+    clone.carveCircle({ x: 150, y: 392 }, 20);
+
+    expect(clone.isSolid(150, 392)).toBe(false);
+    expect(terrain.isSolid(150, 392)).toBe(true);
   });
 
   it("treats transparent and pure black pixels as empty", () => {
