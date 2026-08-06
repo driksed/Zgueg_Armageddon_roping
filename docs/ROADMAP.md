@@ -44,6 +44,38 @@ modifie pas explicitement.
   descente, sans transformer les murs en supports.
 - Ouverture du parachute après `0,4 s` de chute descendante et nouveau voile.
 
+## Livré En 0.7.1
+
+- Reroping avant et arrière conservé quand le parachute est sélectionné ou armé.
+- Une voile ouverte est repliée uniquement après un nouvel ancrage de corde réussi.
+- Inventaires d'équipe persistants entre les tours : `10` bazookas et `10`
+  grenades, remis à zéro avec la manche.
+- Corde et parachute illimités, affichés avec `∞` dans le HUD.
+- Stocks finis affichés dans les slots, décrémentés sur un tir effectif et exposés
+  dans les diagnostics navigateur.
+
+## Retour De Test Après 0.7.0
+
+- Les sensations de roping sont bonnes et proches de l'original. Préserver cette
+  base et limiter les changements physiques aux écarts mesurés ou régressions.
+- Afficher les munitions restantes dans le HUD : `10` bazookas et `10` grenades
+  par équipe selon le schéma local `Roper for 3.8.wsc`.
+- Conserver corde et parachute en quantité illimitée.
+- Permettre le tir et le reroping même lorsque le parachute est sélectionné ou
+  armé. La corde est une commande de mobilité disponible indépendamment de l'outil
+  secondaire sélectionné.
+- Refaire l'organisation générale de l'interface sur le modèle fonctionnel de W:A
+  sans reprendre ses assets propriétaires.
+- Remplacer le duel de deux zguegs codés en dur par des équipes et un écran de
+  préparation permettant de choisir le nombre de joueurs et de membres engagés.
+
+## Priorité Immédiate Après 0.7.0
+
+1. Définir le modèle de match multi-équipes et l'écran de préparation.
+2. Refaire le HUD avec la hiérarchie W:A : tour, équipe active, vent, temps,
+   inventaire et sélection d'arme.
+3. Reprendre caméra et zoom une fois la nouvelle surface HUD stabilisée.
+
 ## Retour De Test Après 0.6.2
 
 - Ajouter une animation lisible lors de la perte de PV.
@@ -198,6 +230,9 @@ pas à déterminer le bon cadrage.
   corde, bazooka, grenade et parachute.
 - Garder touche et nom dans une infobulle ou un libellé secondaire.
 - Afficher sélection, indisponibilité contextuelle, mèche et état du parachute.
+- Afficher `∞` pour la corde et le parachute, et le stock restant pour le bazooka
+  et la grenade.
+- Ne pas rendre la commande de corde indisponible quand le parachute est armé.
 - Conserver la sélection au clic et les raccourcis F1/F2/F7/F8.
 
 ### Nettoyage Général
@@ -211,11 +246,12 @@ pas à déterminer le bon cadrage.
 - Créer un `TeamStore` local basé sur `localStorage`, versionné et normalisé.
 - Permettre création, renommage, suppression et couleur d'une équipe.
 - Permettre de choisir le nom de chaque zgueg.
-- Ajouter un écran de préparation du duel pour sélectionner deux équipes.
+- Ajouter un écran de préparation pour sélectionner le nombre de joueurs, les
+  équipes et le nombre de zguegs engagés par équipe.
 - Stocker des identifiants stables plutôt que les noms dans la configuration du
   match.
-- Commencer avec un zgueg par équipe tout en gardant un modèle compatible avec
-  plusieurs membres plus tard.
+- Faire porter l'inventaire, la couleur et l'ordre des zguegs par l'équipe, pas par
+  un index de joueur codé en dur.
 - Prévoir une équipe par défaut en cas de données anciennes ou invalides.
 
 Critère d'acceptation : équipes, couleurs et noms survivent à un rechargement et
@@ -237,10 +273,10 @@ terrain détruit et résultat final du dernier tour.
 
 ## Ordre De Livraison Recommandé
 
-1. Ajouter vent visible et pictogrammes d'outils.
-2. Implémenter zoom, déplacement souris et politique de suivi.
-3. Auditer l'échelle avec une carte 1920 px de référence.
-4. Créer les équipes persistantes et l'écran de préparation.
+1. Créer les équipes persistantes et l'écran de préparation multi-joueurs.
+2. Refaire le HUD et la sélection d'armes selon la hiérarchie fonctionnelle W:A.
+3. Implémenter zoom, déplacement souris et politique de suivi.
+4. Auditer l'échelle avec une carte 1920 px de référence.
 5. Ajouter le replay déterministe du dernier tour.
 
 ## Validation Transversale

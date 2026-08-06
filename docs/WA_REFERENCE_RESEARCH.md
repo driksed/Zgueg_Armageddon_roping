@@ -25,6 +25,8 @@ cloner le moteur.
 Le schéma local a été décodé avec `tools/wa-reference/inspect-scheme.mjs` :
 
 - vie initiale `200 PV` ;
+- bazooka : `10` munitions, puissance `2`, aucun délai ;
+- grenade : `10` munitions, puissance `2`, délai d'un tour ;
 - bazooka et grenade à puissance `2`, soit `45 PV` maximum documentés ;
 - diamètre de cratère documenté `85 px` ;
 - dégâts de chute `FDBYTE=1` ;

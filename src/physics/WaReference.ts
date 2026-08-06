@@ -8,6 +8,8 @@ export const WA_REFERENCE = {
   fallDamageFixedPointEpsilon: 1 / 65_536,
   standardFallDamageSchemeValue: 1,
   roperWeaponPower: 2,
+  roperBazookaAmmo: 10,
+  roperGrenadeAmmo: 10,
   roperInitialHealth: 200,
   roperExplosionDamage: 45,
   roperExplosionRadius: 45,

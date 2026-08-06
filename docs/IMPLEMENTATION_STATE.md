@@ -10,7 +10,7 @@ Dernière mise à jour : 3 août 2026.
 - Import multiple, sélection, renommage et suppression des PNG.
 - Carte sélectionnée restaurée après rechargement.
 - Miniatures persistées affichées et nettoyées à la pagination.
-- Version `0.7.0` affichée sur l'accueil.
+- Version `0.7.1` affichée sur l'accueil.
 - Lien direct vers la liste WMDB filtrée sur les cartes Roper.
 - Plein écran natif incluant le canvas et les overlays DOM.
 - Options partagées entre accueil et pause.
@@ -52,6 +52,13 @@ Dernière mise à jour : 3 août 2026.
 - Grenade à mèche 1–5 s, rebonds, explosion et dégâts multi-joueurs.
 - Parachute automatique, pilotable et compatible avec le drop d'armes.
 - Ouverture automatique après `0,4 s` de chute descendante et voile redessiné.
+- Corde et reroping disponibles quand le parachute est sélectionné, armé ou déjà
+  ouvert ; un tir sans ancrage conserve la voile.
+- Inventaire de match par équipe : `10` bazookas, `10` grenades, corde et
+  parachute illimités.
+- Consommation d'une munition seulement à la création effective du projectile,
+  conservation entre les tours et restauration au redémarrage.
+- Stocks visibles dans les slots HUD et exposés aux tests navigateur.
 - Pénalité miroir pour les dégâts issus d'une attaque Roper illégale.
 - HUD néon avec cartes de vie, timer, vent et outils cliquables.
 - Vie et nom seuls affichés au-dessus des zguegs visibles, sans cadre.
@@ -66,11 +73,25 @@ Dernière mise à jour : 3 août 2026.
 ## Vérification Courante
 
 - TypeScript : valide avec `tsc --noEmit`.
-- Vitest : 73 tests réussis sur 13 fichiers.
+- Vitest : 77 tests réussis sur 13 fichiers.
 - Playwright : 4 scénarios réussis, dont duel, outils, viewport mobile, plein
   écran, lien WMDB et galerie graphique.
 - Build Vite : réussi.
 - Avertissement restant : bundle Phaser supérieur à 500 ko après minification.
+
+## Retour Manuel Après 0.7.0
+
+- Les sensations de roping sont jugées bonnes et similaires à W:A. Le moteur
+  actuel devient la base à préserver pendant les prochains lots.
+- Le HUD devait afficher les quantités de bazookas et de grenades. Le schéma local
+  Roper 3.8 fournit `10` munitions pour chacune ; livré en `0.7.1`.
+- La corde et le parachute restent illimités ; livré en `0.7.1`.
+- La mobilité corde est désormais indépendante du parachute sélectionné ou armé ;
+  livré en `0.7.1`.
+- La prochaine refonte d'interface doit reprendre l'organisation et la lisibilité
+  de W:A tout en conservant des graphismes originaux.
+- Le match doit opposer des équipes configurables, avec choix du nombre de joueurs
+  et des membres engagés, plutôt que deux zguegs codés en dur.
 
 ## À Vérifier Manuellement
 
@@ -91,9 +112,9 @@ Dernière mise à jour : 3 août 2026.
 La liste priorisée des corrections et évolutions est maintenue dans
 `docs/ROADMAP.md`.
 
-1. Ajouter vent visible et pictogrammes d'outils.
-2. Améliorer caméra, zoom et échelle des cartes.
-3. Auditer ensuite les équipes persistantes et le replay.
+1. Concevoir la préparation des équipes et le choix du nombre de joueurs avant la
+   refonte du HUD dans une organisation proche de W:A.
+2. Améliorer ensuite caméra, zoom et échelle des cartes.
 
 ## Décisions Produit
 
@@ -108,4 +129,7 @@ La liste priorisée des corrections et évolutions est maintenue dans
 - Le rebond de corde est classique et interne, pas un réglage RubberWorm global.
 - Les touches `1–5` règlent la mèche ; les outils utilisent F1/F2/F7/F8 ou le HUD.
 - Les positions, PV et cratères persistent entre les tours du duel.
+- La corde et le parachute sont illimités ; bazooka et grenade consomment
+  l'inventaire défini par le schéma.
+- L'interface peut reprendre la structure fonctionnelle de W:A, jamais ses assets.
 - Les visuels sont originaux et ne réutilisent aucun asset W:A.

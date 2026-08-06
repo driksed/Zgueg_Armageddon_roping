@@ -6,6 +6,11 @@ import type { ImpactSurface } from "../physics/ImpactDamage";
 export type Tool = "rope" | "bazooka" | "grenade" | "parachute";
 export type Weapon = "bazooka" | "grenade";
 export type GrenadeFuse = 1 | 2 | 3 | 4 | 5;
+
+export interface TeamInventory {
+  bazooka: number;
+  grenade: number;
+}
 export type TurnPhase =
   | "countdown"
   | "active"

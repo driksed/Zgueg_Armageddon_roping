@@ -677,6 +677,14 @@ export class GameScene extends Phaser.Scene {
     this.game.canvas.dataset.simulationHz = String(SIMULATION_HZ);
     this.game.canvas.dataset.selectedTool = this.simulation.selectedTool;
     this.game.canvas.dataset.grenadeFuse = String(this.simulation.grenadeFuse);
+    this.game.canvas.dataset.bazookaAmmo = String(
+      this.simulation.getWeaponAmmo("bazooka"),
+    );
+    this.game.canvas.dataset.grenadeAmmo = String(
+      this.simulation.getWeaponAmmo("grenade"),
+    );
+    this.game.canvas.dataset.ropeAmmo = "infinity";
+    this.game.canvas.dataset.parachuteAmmo = "infinity";
     const liveGrenade = this.simulation.projectiles.find(
       (projectile) => projectile.kind === "grenade",
     );
@@ -837,8 +845,8 @@ export class GameScene extends Phaser.Scene {
   private drawAimGuide(): void {
     if (
       this.simulation.phase !== "active" ||
-      this.simulation.selectedTool === "parachute" ||
-      (this.simulation.rope.attached && this.simulation.selectedTool !== "rope")
+      (this.simulation.rope.attached &&
+        !this.simulation.ropeCommandsAvailable)
     ) {
       return;
     }
@@ -846,8 +854,8 @@ export class GameScene extends Phaser.Scene {
     const player = this.simulation.player;
     const position = this.getPlayerRenderPosition(player.id);
     const direction = this.simulation.getAimDirection();
-    const length = this.simulation.selectedTool === "rope" ? 54 : 42;
-    const color = this.simulation.selectedTool === "rope" ? 0x75e4ff : 0xffd36e;
+    const length = this.simulation.ropeCommandsAvailable ? 54 : 42;
+    const color = this.simulation.ropeCommandsAvailable ? 0x75e4ff : 0xffd36e;
 
     this.worldGraphics.lineStyle(1, color, 0.75);
     for (let step = 12; step < length; step += 8) {
@@ -1300,9 +1308,11 @@ export class GameScene extends Phaser.Scene {
     this.messageText.setText(simulation.message);
 
     const parachute = simulation.player.parachuteDeployed
-      ? "VOILE OUVERTE — ESPACE POUR LARGUER — ENTRÉE POUR ATTAQUER"
+      ? simulation.ropeCommandsAvailable
+        ? "VOILE OUVERTE — ESPACE TIR CORDE — ENTRÉE REROPE ARRIÈRE"
+        : "VOILE OUVERTE — ESPACE POUR LARGUER — ENTRÉE POUR ATTAQUER"
       : simulation.player.parachuteArmed
-        ? "PARACHUTE ARMÉ — OUVERTURE AUTOMATIQUE EN CHUTE"
+        ? "PARACHUTE ARMÉ — CORDE DISPONIBLE — OUVERTURE AUTOMATIQUE EN CHUTE"
         : "";
     const liveGrenade = simulation.projectiles.find(
       (projectile) => projectile.kind === "grenade",
@@ -1313,25 +1323,30 @@ export class GameScene extends Phaser.Scene {
           ? `GRENADE EN VOL — MÈCHE ${Math.max(0.1, Math.ceil(liveGrenade.fuseRemaining * 10) / 10).toFixed(1)} s`
           : `MÈCHE ${simulation.grenadeFuse} s — 1 À 5 POUR RÉGLER — ESPACE CHARGE — ENTRÉE DROP`
         : simulation.selectedTool === "parachute"
-          ? "PARACHUTE ARMÉ — CHANGE D'OUTIL APRÈS OUVERTURE POUR ATTAQUER"
+          ? "PARACHUTE ARMÉ — ESPACE TIR/LÂCHER CORDE — ENTRÉE REROPE ARRIÈRE"
           : simulation.selectedTool === "rope"
             ? "ESPACE TIR/LÂCHER — ENTRÉE REROPE ARRIÈRE — FLÈCHES PILOTAGE"
             : "ESPACE CHARGE — ENTRÉE DROP DEPUIS CORDE OU PARACHUTE");
     this.helpText.setText(`${tool}  •  CAISSE ${crate}  •  ${hint}`);
     for (const [candidate, button] of this.toolButtons) {
       const selected = candidate === simulation.selectedTool;
+      const ammo =
+        candidate === "bazooka" || candidate === "grenade"
+          ? simulation.getWeaponAmmo(candidate)
+          : null;
       button
         .setText(
           candidate === "grenade"
-            ? `F2  GRENADE  ${simulation.grenadeFuse} s`
+            ? `F2  GRENADE ${ammo}  ${simulation.grenadeFuse} s`
             : candidate === "rope"
-              ? "F8  CORDE"
+              ? "F8  CORDE  ∞"
               : candidate === "bazooka"
-                ? "F1  BAZOOKA"
-                : "F7  PARACHUTE",
+                ? `F1  BAZOOKA  ${ammo}`
+                : "F7  PARACHUTE  ∞",
         )
         .setColor(selected ? "#10091d" : "#d8c3e6")
-        .setBackgroundColor(selected ? "#75e4ff" : "#17102b");
+        .setBackgroundColor(selected ? "#75e4ff" : "#17102b")
+        .setAlpha(ammo === 0 ? 0.45 : 1);
     }
 
     this.debugText.setText(
@@ -1362,6 +1377,7 @@ export class GameScene extends Phaser.Scene {
         `MODE ${simulation.mode}`,
         `JOUEUR ${simulation.activePlayerIndex + 1} / TOUR ${simulation.turnNumber}`,
         `OUTIL ${tool} / MÈCHE ${simulation.grenadeFuse}`,
+        `MUNITIONS B${simulation.getWeaponAmmo("bazooka")} / G${simulation.getWeaponAmmo("grenade")} / C∞ / P∞`,
         `PARACHUTE ${simulation.player.parachuteDeployed ? "OUVERT" : simulation.player.parachuteArmed ? "ARMÉ" : "FERMÉ"}`,
       ].join("\n"),
     );

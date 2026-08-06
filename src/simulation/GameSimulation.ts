@@ -33,6 +33,7 @@ import {
   quantizeWaVelocity,
   quantizeWaVelocityVector,
 } from "../physics/WaFixed";
+import { WA_REFERENCE } from "../physics/WaReference";
 import { TerrainMask } from "./TerrainMask";
 import type {
   ExplosionState,
@@ -42,8 +43,10 @@ import type {
   RopeState,
   SimulationEvent,
   SimulationLayout,
+  TeamInventory,
   Tool,
   TurnPhase,
+  Weapon,
 } from "./types";
 
 export const PROTOTYPE_LAYOUT: SimulationLayout = {
@@ -79,6 +82,11 @@ const createPlayerState = (id: 0 | 1, position: Vec2): PlayerState => ({
   parachuteFallTime: 0,
 });
 
+const createTeamInventory = (): TeamInventory => ({
+  bazooka: WA_REFERENCE.roperBazookaAmmo,
+  grenade: WA_REFERENCE.roperGrenadeAmmo,
+});
+
 interface LowerBoundaryContact {
   fraction: number;
   kind: "frame" | "water";
@@ -92,6 +100,7 @@ interface ImpactEpisodeState {
 
 export class GameSimulation {
   readonly players: PlayerState[] = [];
+  readonly teamInventories: TeamInventory[] = [];
   activePlayerIndex: 0 | 1 = 0;
   turnNumber = 1;
   countdownRemaining = 0;
@@ -236,6 +245,8 @@ export class GameSimulation {
         this.players[1]!.position.x >= this.players[0]!.position.x ? 1 : -1;
       this.players[1]!.facing = this.players[0]!.facing === 1 ? -1 : 1;
     }
+    this.teamInventories.length = 0;
+    this.players.forEach(() => this.teamInventories.push(createTeamInventory()));
     this.activePlayerIndex = 0;
     this.turnNumber = 1;
     this.winner = null;
@@ -445,8 +456,21 @@ export class GameSimulation {
 
   getAimDirection(tool: Tool = this.selectedTool): Vec2 {
     const elevation =
-      tool === "rope" ? this.rope.aimElevation : this.bazookaAimElevation;
+      tool === "rope" || tool === "parachute"
+        ? this.rope.aimElevation
+        : this.bazookaAimElevation;
     return directionFromElevation(this.player.facing, elevation);
+  }
+
+  get ropeCommandsAvailable(): boolean {
+    return this.selectedTool === "rope" || this.selectedTool === "parachute";
+  }
+
+  getWeaponAmmo(
+    weapon: Weapon,
+    teamIndex: number = this.activePlayerIndex,
+  ): number {
+    return this.teamInventories[teamIndex]?.[weapon] ?? 0;
   }
 
   get chargeRatio(): number {
@@ -570,7 +594,7 @@ export class GameSimulation {
       return;
     }
 
-    if (this.selectedTool === "rope") {
+    if (this.ropeCommandsAvailable) {
       if (this.player.grounded) {
         this.resetRopeChain();
       }
@@ -671,7 +695,16 @@ export class GameSimulation {
     const wasAttached = this.rope.attached;
 
     if (this.player.parachuteDeployed) {
-      if (input.usePressed) {
+      const firedRope =
+        this.ropeCommandsAvailable &&
+        ((input.usePressed &&
+          this.fireRope(this.resolveForwardRopeFacing())) ||
+          (input.alternatePressed &&
+            this.previousRopeAnchor !== null &&
+            this.fireRope(this.resolveBackwardRopeFacing())));
+      if (firedRope) {
+        this.retractParachuteForRope();
+      } else if (input.usePressed && !this.ropeCommandsAvailable) {
         this.closeParachute();
       } else if (
         input.alternatePressed &&
@@ -687,13 +720,13 @@ export class GameSimulation {
       this.detachRope();
     } else if (
       !this.rope.attached &&
-      this.selectedTool === "rope" &&
+      this.ropeCommandsAvailable &&
       input.usePressed
     ) {
       this.fireRope(this.resolveForwardRopeFacing());
     } else if (
       !this.rope.attached &&
-      this.selectedTool === "rope" &&
+      this.ropeCommandsAvailable &&
       input.alternatePressed &&
       !startedGrounded &&
       this.previousRopeAnchor !== null
@@ -708,7 +741,12 @@ export class GameSimulation {
       return;
     }
 
-    if (!wasAttached && !this.rope.attached && input.usePressed) {
+    if (
+      !wasAttached &&
+      !this.rope.attached &&
+      input.usePressed &&
+      this.getWeaponAmmo(this.selectedTool) > 0
+    ) {
       this.chargingSource = "ground";
       this.charge = 0;
     }
@@ -729,7 +767,7 @@ export class GameSimulation {
     }
   }
 
-  private fireRope(facing: -1 | 1 = this.player.facing): void {
+  private fireRope(facing: -1 | 1 = this.player.facing): boolean {
     const elevation = this.ropeChainElevation ?? this.rope.aimElevation;
     const direction = directionFromElevation(facing, elevation);
     const hit = this.terrain.raycast(
@@ -740,7 +778,7 @@ export class GameSimulation {
 
     if (hit === null || hit.distance < PHYSICS.ropeMinLength) {
       this.message = "La corde n'a rien accroché.";
-      return;
+      return false;
     }
 
     this.rope.attached = true;
@@ -761,6 +799,7 @@ export class GameSimulation {
     );
     this.message = "Corde accrochée.";
     this.events.push({ type: "rope-attached" });
+    return true;
   }
 
   private detachRope(): void {
@@ -807,15 +846,23 @@ export class GameSimulation {
   }
 
   private fireWeapon(
-    weapon: "bazooka" | "grenade",
+    weapon: Weapon,
     dropped: boolean,
     fromRope: boolean,
   ): void {
+    const inventory = this.teamInventories[this.activePlayerIndex];
+    if (inventory === undefined || inventory[weapon] <= 0) {
+      this.cancelCharge();
+      this.message = `Plus de munitions : ${weapon === "grenade" ? "grenade" : "bazooka"}.`;
+      return;
+    }
+
     if (weapon === "grenade") {
       this.fireGrenade(dropped, fromRope);
     } else {
       this.fireBazooka(dropped, fromRope);
     }
+    inventory[weapon] -= 1;
   }
 
   private fireBazooka(dropped: boolean, fromRope: boolean): void {
@@ -1251,6 +1298,15 @@ export class GameSimulation {
         player: this.activePlayerIndex,
       });
     }
+  }
+
+  private retractParachuteForRope(): void {
+    if (!this.player.parachuteDeployed) return;
+    this.player.parachuteDeployed = false;
+    this.events.push({
+      type: "parachute-closed",
+      player: this.activePlayerIndex,
+    });
   }
 
   private updateInactivePlayers(delta: number): void {

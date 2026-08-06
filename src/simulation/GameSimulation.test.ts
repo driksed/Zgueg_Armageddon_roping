@@ -27,6 +27,63 @@ describe("GameSimulation", () => {
     expect(simulation.rope.length).toBeGreaterThan(40);
   });
 
+  it("keeps rope commands available while the parachute is selected", () => {
+    const simulation = createSimulation();
+
+    simulation.step(0, input({ selectToolPressed: "parachute" }));
+    expect(simulation.player.parachuteArmed).toBe(true);
+
+    simulation.step(0, input({ usePressed: true }));
+    expect(simulation.rope.attached).toBe(true);
+    expect(simulation.selectedTool).toBe("parachute");
+
+    simulation.step(0, input({ usePressed: true }));
+    expect(simulation.rope.attached).toBe(false);
+
+    simulation.step(0, input({ usePressed: true }));
+    expect(simulation.rope.attached).toBe(true);
+    expect(simulation.player.parachuteArmed).toBe(true);
+  });
+
+  it("retracts an open parachute only after a rope successfully attaches", () => {
+    const simulation = createSimulation();
+    simulation.selectedTool = "parachute";
+    simulation.player.parachuteArmed = true;
+    simulation.player.parachuteDeployed = true;
+
+    simulation.step(0, input({ usePressed: true }));
+
+    expect(simulation.rope.attached).toBe(true);
+    expect(simulation.player.parachuteDeployed).toBe(false);
+    expect(simulation.player.parachuteArmed).toBe(true);
+    expect(simulation.drainEvents()).toContainEqual({
+      type: "parachute-closed",
+      player: 0,
+    });
+
+    const emptyTerrain = new TerrainMask(320, 240);
+    emptyTerrain.setBorderMode("none");
+    const noAnchor = new GameSimulation(
+      emptyTerrain,
+      1,
+      {
+        mode: "training-roper",
+        playerSpawns: [{ x: 160, y: 120 }],
+        targetPosition: { x: 280, y: 120 },
+        cratePositions: [{ x: 240, y: 120 }],
+      },
+      { ...DEFAULT_GAME_SETTINGS, borderMode: "none" },
+    );
+    noAnchor.selectedTool = "parachute";
+    noAnchor.player.parachuteArmed = true;
+    noAnchor.player.parachuteDeployed = true;
+
+    noAnchor.step(0, input({ usePressed: true }));
+
+    expect(noAnchor.rope.attached).toBe(false);
+    expect(noAnchor.player.parachuteDeployed).toBe(true);
+  });
+
   it("keeps the first rope angle and supports forward and backward reropes", () => {
     const width = 500;
     const terrain = new TerrainMask(width, 320);
@@ -98,6 +155,47 @@ describe("GameSimulation", () => {
       simulation.player.position.y,
     );
     expect(simulation.chargeRatio).toBe(0);
+    expect(simulation.getWeaponAmmo("bazooka")).toBe(9);
+
+    simulation.step(0, input({ alternatePressed: true }));
+    expect(simulation.projectiles).toHaveLength(1);
+    expect(simulation.getWeaponAmmo("bazooka")).toBe(9);
+  });
+
+  it("rejects a weapon shot at zero ammo without starting retreat", () => {
+    const simulation = createSimulation();
+    simulation.teamInventories[0]!.bazooka = 0;
+    simulation.rope.attached = true;
+    simulation.rope.anchor = { x: 150, y: 205 };
+    simulation.rope.length = Math.hypot(
+      simulation.player.position.x - simulation.rope.anchor.x,
+      simulation.player.position.y - simulation.rope.anchor.y,
+    );
+
+    simulation.step(
+      0,
+      input({ selectToolPressed: "bazooka", alternatePressed: true }),
+    );
+
+    expect(simulation.projectiles).toHaveLength(0);
+    expect(simulation.phase).toBe("active");
+    expect(simulation.getWeaponAmmo("bazooka")).toBe(0);
+    expect(simulation.message).toContain("Plus de munitions");
+    expect(
+      simulation.drainEvents().some((event) => event.type === "shot-fired"),
+    ).toBe(false);
+  });
+
+  it("restores both team inventories on restart", () => {
+    const simulation = createSimulation();
+    simulation.teamInventories[0]!.bazooka = 2;
+    simulation.teamInventories[0]!.grenade = 3;
+
+    simulation.restart();
+
+    expect(simulation.teamInventories).toEqual([
+      { bazooka: 10, grenade: 10 },
+    ]);
   });
 
   it("replays identical commands deterministically", () => {
@@ -799,6 +897,7 @@ describe("GameSimulation", () => {
     }
     expect(simulation.phase).toBe("active");
     simulation.players[0]!.health = 73;
+    simulation.teamInventories[0]!.bazooka = 9;
     const firstPosition = { ...simulation.players[0]!.position };
     simulation.timeRemaining = 0.001;
 
@@ -809,6 +908,8 @@ describe("GameSimulation", () => {
     expect(simulation.turnNumber).toBe(2);
     expect(simulation.players[0]!.health).toBe(73);
     expect(simulation.players[0]!.position).toEqual(firstPosition);
+    expect(simulation.getWeaponAmmo("bazooka", 0)).toBe(9);
+    expect(simulation.getWeaponAmmo("bazooka", 1)).toBe(10);
     expect(simulation.crate.collected).toBe(false);
   });
 
@@ -1016,6 +1117,7 @@ describe("GameSimulation", () => {
 
     simulation.step(FIXED_STEP, input({ alternatePressed: true }));
     expect(simulation.projectiles[0]?.kind).toBe("grenade");
+    expect(simulation.getWeaponAmmo("grenade")).toBe(9);
     expect(simulation.player.parachuteDeployed).toBe(true);
 
     simulation.step(FIXED_STEP, input({ usePressed: true }));

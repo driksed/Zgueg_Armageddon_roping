@@ -153,7 +153,9 @@ La mobilité du joueur est explicite :
 En mode `roper-2p`, `GameSimulation.players` conserve les deux zguegs et
 `activePlayerIndex` expose celui piloté par le flux `InputFrame`. La corde, la
 caisse collectée, l'outil, la charge et les règles sont des états de tour ; les
-PV, positions et cratères sont des états de match persistants.
+PV, positions, cratères et inventaires d'équipe sont des états de match
+persistants. Chaque équipe démarre avec 10 bazookas et 10 grenades ; le stock est
+conservé lors de l'alternance et restauré au redémarrage de la manche.
 
 Un tour suit `countdown → active → retreat`. Un choc dommageable insère
 `settling` depuis `active` ou `retreat` : les commandes et le chrono sont bloqués,
@@ -180,8 +182,9 @@ La vitesse du bazooka suit une courbe `smoothstep` testée entre `60` et
 
 Le parachute appartient au joueur actif. `F7` l'arme ; il s'ouvre automatiquement
 au seuil de chute configuré. Il reste déployé lors d'un changement d'arme,
-autorise un drop avec `Entrée`, et se ferme avec `Espace` ou au sol. La corde
-demande une fermeture préalable.
+autorise un drop avec `Entrée`, et se ferme au sol. Quand il est sélectionné ou
+armé, `Espace` et `Entrée` continuent de piloter le reroping. Une corde qui trouve
+un ancrage replie la voile ; un tir manqué la laisse ouverte.
 
 Une attaque Roper illégale conserve ses dégâts physiques. En duel, le tireur
 reçoit en plus le même dégât calculé que celui infligé à l'adversaire.
@@ -191,7 +194,9 @@ reçoit en plus le même dégât calculé que celui infligé à l'adversaire.
 Le HUD reste rendu par Phaser : cartes de vie opposées, joueur actif, timer
 central, vent, barre d'outils cliquable, mèche et aide contextuelle. Les touches
 F sélectionnent les outils ; les chiffres `1–5` sont réservés à la grenade. Les
-attributs `data-*` du canvas exposent mode, joueur, phase et outil à Playwright.
+slots affichent les stocks finis du bazooka et de la grenade, et `∞` pour la corde
+et le parachute. Les attributs `data-*` du canvas exposent mode, joueur, phase,
+outil et inventaire actif à Playwright.
 
 Les indicateurs proches des zguegs sont des containers écran pilotés par le
 helper pur `resolveZguegIndicatorLayout`. Celui-ci transforme coordonnées monde,

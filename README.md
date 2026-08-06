@@ -25,6 +25,8 @@ navigateur desktop. Elle comprend :
 - un personnage soumis à une simulation personnalisée à pas fixe ;
 - la corde, ses pivots, la conservation de l'élan et le rebond sur le terrain ;
 - une caisse, un bazooka, des grenades réglables, le parachute et le vent ;
+- un inventaire par équipe de 10 bazookas et 10 grenades, avec corde et parachute
+  illimités ;
 - un entraînement à cible et un duel local alterné à élimination ;
 - un tour de 20 secondes, suivi de 5 secondes de repli ;
 - l'import local de cartes PNG Roper et Shopper de la communauté ;
@@ -34,7 +36,7 @@ navigateur desktop. Elle comprend :
 - un zgueg procédural expressif et animé selon son état ;
 - un accueil, une pause et une bibliothèque persistante avec miniatures ;
 - un lien direct vers les cartes Roper WMDB et un mode plein écran ;
-- la version du build affichée sur l'accueil (`v0.7.0`).
+- la version du build affichée sur l'accueil (`v0.7.1`).
 
 La physique est fonctionnelle mais doit encore être étalonnée et améliorée par
 des sessions de jeu comparatives.
@@ -192,10 +194,11 @@ de la règle AFR et ne pourra pas valider le tour.
 | Lâcher la corde | Espace lorsque la corde est active |
 | Rerope dans le sens du déplacement | Espace en l'air après un décrochage |
 | Rerope vers le précédent ancrage | Entrée en l'air après un décrochage |
+| Reroper avec le parachute armé ou ouvert | Espace, ou Entrée vers l'ancien ancrage |
 | Sauter vers l'avant | Entrée au sol |
 | Lâcher l'obus depuis la corde | Entrée sur corde avec le bazooka |
 | Lâcher une arme depuis le parachute | Entrée avec bazooka ou grenade |
-| Fermer le parachute | Espace |
+| Fermer le parachute sans tirer la corde | Sélectionner une arme puis Espace |
 | Sauter vers l'arrière | Retour arrière |
 | Déclencher un backflip | Deux fois Retour arrière en moins de 300 ms |
 | Ouvrir la pause | `Échap` ou `P` |

@@ -73,7 +73,7 @@ test("persists a map and navigates through game and pause", async ({ page }) => 
   await page.goto("/");
   const canvas = page.locator("canvas");
   await expect(canvas).toHaveAttribute("data-scene", "home");
-  await expect(canvas).toHaveAttribute("data-build-version", "0.7.0");
+  await expect(canvas).toHaveAttribute("data-build-version", "0.7.1");
   await expect(canvas).toHaveAttribute(
     "data-wmdb-roper-url",
     "https://www.wmdb.org/maps/?map[type]=roper",
@@ -198,6 +198,10 @@ test("starts a two-player duel and exposes the new tools", async ({ page }) => {
   await expect(canvas).toHaveAttribute("data-player-two-health", "200");
   await expect(canvas).toHaveAttribute("data-player-one-name", "JOUEUR 1");
   await expect(canvas).toHaveAttribute("data-player-two-name", "JOUEUR 2");
+  await expect(canvas).toHaveAttribute("data-bazooka-ammo", "10");
+  await expect(canvas).toHaveAttribute("data-grenade-ammo", "10");
+  await expect(canvas).toHaveAttribute("data-rope-ammo", "infinity");
+  await expect(canvas).toHaveAttribute("data-parachute-ammo", "infinity");
   await expect(canvas).toHaveAttribute("data-player-indicator-count", /1|2/);
   await expect(canvas).toHaveAttribute("data-turn-phase", "active", {
     timeout: 5_000,
@@ -212,4 +216,16 @@ test("starts a two-player duel and exposes the new tools", async ({ page }) => {
   await clickCanvasPoint(page, 696, 515);
   await expect(canvas).toHaveAttribute("data-selected-tool", "parachute");
   await expect(canvas).toHaveAttribute("data-parachute", "armed");
+
+  await clickCanvasPoint(page, 410, 515);
+  await expect(canvas).toHaveAttribute("data-selected-tool", "bazooka");
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(80);
+  await page.keyboard.up("Space");
+  await expect(canvas).toHaveAttribute("data-bazooka-ammo", "9");
+  await expect(canvas).toHaveAttribute("data-grenade-ammo", "10");
+
+  await page.keyboard.press("r");
+  await expect(canvas).toHaveAttribute("data-bazooka-ammo", "10");
+  await expect(canvas).toHaveAttribute("data-grenade-ammo", "10");
 });
